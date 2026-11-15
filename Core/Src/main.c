@@ -33,6 +33,7 @@
 #include "buzzer.h"
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
+#include "SSGame.h"
 
 /* USER CODE END Includes */
 
@@ -207,41 +208,46 @@ int main(void)
   buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
   buzzerDisable(&buzzer1);
 
+
+  gameInit(); //WOulD YOu LiKe TO plAy a GAmE???
+  // I think Simon Says is a bit better than Global Thermonuclear War, just my opinion.
+
+
   uint32_t lastButtonState = TFTSHIELD_BUTTON_ALL;
 
-  while (1)
+  while (1) //! DO ALL THE FUN STUFF HERE BUDS!!!!! 
   {
     /* Place application loop code here */
 
     uint32_t buttons = TFTShield18_readButtons();
 
-    if(lastButtonState != buttons) {
-      if(!(buttons & TFTSHIELD_BUTTON_1)) {
-        if(buzzer1.currBuzzerState) buzzerDisable(&buzzer1);
-        else buzzerEnable(&buzzer1);
-      } else if(!(buttons & TFTSHIELD_BUTTON_UP)) {
-        currNoteNum++;
-        if (currNoteNum >= NUM_NOTES) {
-          currNoteNum %= NUM_NOTES;
-          currOctave++;
-        }
+    // if(lastButtonState != buttons) {
+    //   if(!(buttons & TFTSHIELD_BUTTON_1)) {
+    //     if(buzzer1.currBuzzerState) buzzerDisable(&buzzer1);
+    //     else buzzerEnable(&buzzer1);
+    //   } else if(!(buttons & TFTSHIELD_BUTTON_UP)) {
+    //     currNoteNum++;
+    //     if (currNoteNum >= NUM_NOTES) {
+    //       currNoteNum %= NUM_NOTES;
+    //       currOctave++;
+    //     }
 
-        printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
+    //     printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
 
-        buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
-      } else if (!(buttons & TFTSHIELD_BUTTON_DOWN)) {
-        currNoteNum--;
-        if (currNoteNum < 0) {
-          currNoteNum = NUM_NOTES + currNoteNum;
-          currOctave--;
-        }
+    //     buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
+    //   } else if (!(buttons & TFTSHIELD_BUTTON_DOWN)) {
+    //     currNoteNum--;
+    //     if (currNoteNum < 0) {
+    //       currNoteNum = NUM_NOTES + currNoteNum;
+    //       currOctave--;
+    //     }
 
-        printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
+    //     printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
 
-        buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
-      }
-    }
-
+    //     buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
+    //   }
+    // }
+    SSUpdate(buttons); //keep it current
     lastButtonState = buttons;
 
     /* USER CODE END WHILE */
