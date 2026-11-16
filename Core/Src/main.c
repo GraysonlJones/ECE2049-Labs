@@ -34,7 +34,7 @@
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
 #include "SSGame.h"
-#include "buttons.h"
+
 
 /* USER CODE END Includes */
 
@@ -141,7 +141,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
 
   ledsInit(); // "Initiated!" - KJ 
-  ButtonsInit();
+ 
 
   /* USER CODE END 2 */
 
@@ -222,20 +222,7 @@ int main(void)
     /* Place application loop code here */
     
     uint32_t buttons = TFTShield18_readButtons(); //Adafruit screen buttons
-    uint8_t pressed = buttonsUpdate(); //Outside buttons;
-      
-    if (pressed & (btnRed)) {
-         /* red was pressed */
-         Led_Toggle(redButtonPort, redButtonPin);}
-    if (pressed & (btnGreen)) {
-        /* red was pressed */
-        Led_Toggle(greenButtonPort, greenButtonPin);}
-    if (pressed & (btnYellow)) {
-        /* red was pressed */
-        Led_Toggle(yellowButtonPort, yellowButtonPort);}
-    if (pressed & (btnBlue)) {
-        /* red was pressed */
-        Led_Toggle(blueButtonPort, blueButtonPin);}
+
 
 
     // if(lastButtonState != buttons) {
