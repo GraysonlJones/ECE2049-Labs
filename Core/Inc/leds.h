@@ -6,26 +6,32 @@
 
 #define NUM_PADS 4   // 0 green, 1 red, 2 yellow, 3 blue
 
+// ---------------- Buttons ----------------
 #define redBtnPort     GPIOC
-#define redBtnPin      GPIO_PIN_6  // red button PC6 | CN10-4
+#define redBtnPin      GPIO_PIN_2   // red button    PC2  | CN7-35
+
 #define greenBtnPort   GPIOC
-#define greenBtnPin    GPIO_PIN_8  // green button PC8 | CN10-2
+#define greenBtnPin    GPIO_PIN_5   // green button  PC5  | CN10-6
+
 #define yellowBtnPort  GPIOC
-#define yellowBtnPin   GPIO_PIN_4  // yellow button PC4 | CN10-34
-#define blueBtnPort    GPIOC
-#define blueBtnPin     GPIO_PIN_5  // blue button PC5 | CN10-6
-#define redLedPort  GPIOC
-#define redLedPin   GPIO_PIN_10 //! red led on port 10 IO C | CN7-1 
+#define yellowBtnPin   GPIO_PIN_3   // yellow button PC3  | CN7-37
 
-#define greenLedPort  GPIOC
-#define greenLedPin   GPIO_PIN_11 //* green led on port 11 IO C | CN7-2
+#define blueBtnPort    GPIOB
+#define blueBtnPin     GPIO_PIN_12  // blue button   PB12 | CN10-16
 
+
+// ---------------- LEDs (GND on CN7-19) ----------------
+#define redLedPort     GPIOC
+#define redLedPin      GPIO_PIN_10  //! red led    PC10 | CN7-1
+
+#define greenLedPort   GPIOC
+#define greenLedPin    GPIO_PIN_11  //* green led  PC11 | CN7-2
 
 #define yellowLedPort  GPIOC
-#define yellowLedPin   GPIO_PIN_12 //imp yellow led on port 12 IO C | CN7-3
+#define yellowLedPin   GPIO_PIN_12  //imp yellow led PC12 | CN7-3
 
-#define blueLedPort  GPIOD
-#define blueLedPin   GPIO_PIN_2 //? blue led on port 2 IO D | CN7-4
+#define blueLedPort    GPIOD
+#define blueLedPin     GPIO_PIN_2   //? blue led   PD2  | CN7-4
 
 /**
    * @brief  Set up all four LED pins as outputs, starting LOW (off).
