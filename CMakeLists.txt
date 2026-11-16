@@ -70,6 +70,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/graphics/Adafruit_TFTShield18_API.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/dwt_module.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/buzzer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/SSGame.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/leds.c
 )
 
 # Add include paths

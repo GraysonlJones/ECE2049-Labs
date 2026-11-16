@@ -16,3 +16,4 @@ void gameInit(void);
     @param Update SS based one what button was pushed
 */
 void SSUpdate(uint32_t buttons);   // call once per main-loop pass
+#endif
