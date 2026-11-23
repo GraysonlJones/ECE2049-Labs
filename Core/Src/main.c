@@ -33,7 +33,7 @@
 #include "buzzer.h"
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
-#include "SSGame.h"
+#include "GT_HERO.h"
 
 
 /* USER CODE END Includes */
@@ -212,7 +212,7 @@ int main(void)
 
 
   gameInit(); //WOulD YOu LiKe TO plAy a GAmE???
-  // I think Simon Says is a bit better than Global Thermonuclear War, just my opinion.
+  // I think GT_HERO is a bit better than Global Thermonuclear War, just my opinion.
 
 
   uint32_t lastButtonState = TFTSHIELD_BUTTON_ALL;
@@ -220,7 +220,7 @@ int main(void)
   while (1) //!Main Loop
   {
     uint32_t buttons = TFTShield18_readButtons(); //Adafruit screen buttons
-    SSUpdate(buttons); //keep it current
+    GT_HERO_Update(buttons); //keep it current
     lastButtonState = buttons;
   }
   /* USER CODE END 3 */

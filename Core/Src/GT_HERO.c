@@ -1,4 +1,4 @@
-  #include "SSGame.h"
+  #include "GT_HERO.h"
   #include "leds.h"
   #include <stdio.h>
   #include "buzzer.h"
@@ -107,7 +107,7 @@ static void enterState(gameState next) {
       case WELCOME:
           allOff();
           Display_fillScreen(ST77XX_BLACK);
-          text(35, 20, 3, ST77XX_WHITE, "SIMON");
+          text(17, 20, 3, ST77XX_WHITE, "GT_HERO");
           text(20, 60, 1, ST77XX_WHITE, "Push to start");
           break;
       case SHOWING_PATTERN:
@@ -148,7 +148,7 @@ void gameInit(void) {
     enterState(WELCOME); //LETS GET IT STARTED IN HERE!!!
 }
 
-void SSUpdate(uint32_t buttons) {
+void GT_HERO_Update(uint32_t buttons) {
     
     uint32_t elapsed = HAL_GetTick() - stateStartMs; // total time elaspsed in the last state; unsigned
     bool selectNow = !(buttons & TFTSHIELD_BUTTON_IN);  // joystick press, active low
@@ -177,7 +177,7 @@ void SSUpdate(uint32_t buttons) {
             if (elapsed >= 3000) {                     // countdown done -> game screen
                 countingDown = false;
                 Display_fillScreen(ST77XX_BLACK);
-                text(6, 5, 1, ST77XX_WHITE, "SIMON");
+                text(6, 5, 1, ST77XX_WHITE, "GT_HERO");
                 text(102, 20, 1, ST77XX_WHITE, "LEVEL");
                 text(102, 60, 1, ST77XX_WHITE, "LAST 5");
                 for (uint8_t i = 0; i < NUM_PADS; i++) padSet(i, false);

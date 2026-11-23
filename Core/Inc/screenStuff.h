@@ -1,53 +1,84 @@
-// put your screen stuff in here
+// GT_HERO screen drawing. Layout matches the GT_HERO prototype page (160 x 128, rotation 1).
 #ifndef screenStuff_H         // guard: stops this file being included twice
 #define screenStuff_H
 
 #include "main.h"
+#include <stdbool.h>
 
-//PLEASE DOC THE STUFF PLZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ
+// ---- screen layout (pixels) ----
+#define SCREEN_W     160
+#define SCREEN_H     128
+#define NUM_LANES    4
+#define LANE_X(i)    (2 + 29 * (i))   // left edge of lane i
+#define LANE_W       27
+#define PLAY_TOP     12               // first row notes can be drawn on
+#define PLAY_BOT     118              // one past the last row notes can be drawn on
+#define HIT_Y        108              // center row of the hit bar
+#define HIT_H        8
+#define NOTE_H       6
+#define HUD_X        124
 
-//#define screenCOsntantsNStuffHERE
+/**
+   * @brief  Welcome screen: "GT_HERO", lane colors, "Press the joystick to begin".
+   * @note   Draw once when entering the welcome state.
+   */
+void screenWelcome(void);
 
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Clear the screen and draw the "GET READY" heading for the countdown.
+   * @note   Draw once when entering the countdown, then call screenCountdownNumber().
    */
-void screenInit(void); //init screen stuff
+void screenCountdownStart(void);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Draw one countdown digit (3, 2, 1), erasing the previous digit.
+   * @param  n  Digit to show.
    */
-void screenClear(void);
+void screenCountdownNumber(uint8_t n);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Draw the empty game board: header, lane guides, dim hit bars, HUD labels.
+   * @note   Draw once when the song starts; notes and numbers are drawn on top after.
    */
-void setStartScreen(void);
+void screenPlayfield(void);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Light or dim the hit bar at the bottom of a lane.
+   * @param  lane  0-3
+   * @param  lit   true = lane color (button held / hit), false = gray
    */
-void setShowScreen(void);
+void screenHitBar(uint8_t lane, bool lit);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Draw a note block centered on row y in a lane, clipped to the play area.
+   * @param  lane  0-3
+   * @param  y     center row of the note
    */
-void setReadScreen(void);
+void screenDrawNote(uint8_t lane, int16_t y);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Erase a note block drawn with screenDrawNote(), restoring the lane guide
+   *         and the hit bar if the note was over it.
+   * @param  lane  0-3
+   * @param  y     center row the note was drawn at
    */
-void setSucsessScreen(void);
+void screenEraseNote(uint8_t lane, int16_t y);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Redraw the HIT / MISS / LEFT numbers on the right side.
    */
-void setFailScreen(void);
+void screenHud(uint32_t hits, uint32_t misses, uint32_t left);
+
 /**
-   * @brief  Set up all four LED pins as outputs, starting LOW (off).
-   * @note   Call once in main.c, inside USER CODE BEGIN 2, after the MX_..._Init() calls.
+   * @brief  Result screen: "YOU WIN" or "YOU LOSE", score, accuracy, misses, "Push SELECT".
+   * @param  win     true for the win screen
+   * @param  hits    notes hit
+   * @param  total   notes in the song
+   * @param  misses  notes missed
    */
-void setLogScreen(void); 
+void screenResult(bool win, uint32_t hits, uint32_t total, uint32_t misses);
+
+#endif
 
 //Imperial force defied, facing 500 Samurai
 //Surrounded and outnumbered, 60 to 1 the sword face the gun
