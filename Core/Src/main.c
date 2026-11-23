@@ -217,46 +217,11 @@ int main(void)
 
   uint32_t lastButtonState = TFTSHIELD_BUTTON_ALL;
 
-  while (1) //! DO ALL THE FUN STUFF HERE BUDS!!!!! 
+  while (1) //!Main Loop
   {
-    /* Place application loop code here */
-    
     uint32_t buttons = TFTShield18_readButtons(); //Adafruit screen buttons
-
-
-
-    // if(lastButtonState != buttons) {
-    //   if(!(buttons & TFTSHIELD_BUTTON_1)) {
-    //     if(buzzer1.currBuzzerState) buzzerDisable(&buzzer1);
-    //     else buzzerEnable(&buzzer1);
-    //   } else if(!(buttons & TFTSHIELD_BUTTON_UP)) {
-    //     currNoteNum++;
-    //     if (currNoteNum >= NUM_NOTES) {
-    //       currNoteNum %= NUM_NOTES;
-    //       currOctave++;
-    //     }
-
-    //     printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
-
-    //     buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
-    //   } else if (!(buttons & TFTSHIELD_BUTTON_DOWN)) {
-    //     currNoteNum--;
-    //     if (currNoteNum < 0) {
-    //       currNoteNum = NUM_NOTES + currNoteNum;
-    //       currOctave--;
-    //     }
-
-    //     printf("Current Note Num: %d, Current Octave: %d\n", currNoteNum, currOctave);
-
-    //     buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
-    //   }
-    // }
     SSUpdate(buttons); //keep it current
     lastButtonState = buttons;
-
-    /* USER CODE END WHILE */
-
-    /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
 }
