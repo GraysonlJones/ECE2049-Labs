@@ -6,17 +6,17 @@
 #include <stdbool.h>
 
 // ---- screen layout (pixels) ----
-#define SCREEN_W     160
-#define SCREEN_H     128
-#define NUM_LANES    4
-#define LANE_X(i)    (2 + 29 * (i))   // left edge of lane i
-#define LANE_W       27
-#define PLAY_TOP     12               // first row notes can be drawn on
-#define PLAY_BOT     118              // one past the last row notes can be drawn on
-#define HIT_Y        108              // center row of the hit bar
-#define HIT_H        8
-#define NOTE_H       6
-#define HUD_X        124
+#define screenW     160
+#define screenH     128
+#define numLanes    4
+#define laneX(i)    (2 + 29 * (i))   // left edge of lane i
+#define laneW       27
+#define playTop     12               // first row notes can be drawn on
+#define playBot     118              // one past the last row notes can be drawn on
+#define hitY        108              // center row of the hit bar
+#define hitH        8
+#define noteH       6
+#define hudX        124
 
 /**
    * @brief  Welcome screen: "GT_HERO", lane colors, "Press the joystick to begin".

@@ -33,7 +33,9 @@
 #include "buzzer.h"
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
+#include "buttons.h"
 #include "GT_HERO.h"
+#include "gameTimer.h"
 
 
 /* USER CODE END Includes */
@@ -76,7 +78,7 @@ Buzzer buzzer1 = {
   false
 };
 
-extern Note const chromaticScale[NUM_NOTES];
+extern Note const scale[NUM_NOTES];
 
 /* USER CODE END PV */
 
@@ -140,7 +142,9 @@ int main(void)
   MX_TIM1_Init();
   /* USER CODE BEGIN 2 */
 
-  ledsInit(); // "Initiated!" - KJ 
+  ledsInit(); //! "Initiated!" - KJ 
+  ButtonsInit();
+  startGameTimer()
  
 
   /* USER CODE END 2 */
@@ -192,7 +196,7 @@ int main(void)
 
   // Set the display to be in landscape mode and clear the screen
   Display_setRotation(1);
-  Display_fillScreen(ST77XX_RED); //! IMPORTANT STUFF HERE
+  Display_fillScreen(ST77XX_RED);
 
   // Turn on the TFT shield backlight to its maximum value
   TFTShield18_setBacklight(TFTSHIELD_BACKLIGHT_ON);
@@ -207,7 +211,7 @@ int main(void)
   int32_t currNoteNum = 0;
   int32_t currOctave = 1;
 
-  buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
+  buzzerSetNote(&buzzer1, scale[currNoteNum], currOctave);
   buzzerDisable(&buzzer1);
 
 

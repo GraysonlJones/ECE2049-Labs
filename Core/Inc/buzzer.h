@@ -20,8 +20,8 @@
 #define NOTE_G_SHARP 831
 #define NOTE_A_FLAT NOTE_G_SHARP
 
-#define OCTAVE_UP(__NOTE__, __OCTAVE__) ((__NOTE__) * (__OCTAVE__))
-#define OCTAVE_DOWN(__NOTE__, __OCTAVE__) ((__NOTE__) / (__OCTAVE__))
+#define OCTAVE_UP(note, octave) ((note) * (octave))
+#define OCTAVE_DOWN(note, octave) ((note) / (octave))
 
 #define NUM_NOTES 12
 

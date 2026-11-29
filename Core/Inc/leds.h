@@ -4,21 +4,11 @@
 #include "main.h"       // for GPIO_TypeDef, GPIO_PIN_x, HAL functions
 #include <stdbool.h>
 
+#ifndef NUM_PADS
 #define NUM_PADS 4   // 0 green, 1 red, 2 yellow, 3 blue
+#endif
 
-// ---------------- Buttons ----------------
-#define redBtnPort     GPIOC
-#define redBtnPin      GPIO_PIN_2   // red button    PC2  | CN7-35
-
-#define greenBtnPort   GPIOC
-#define greenBtnPin    GPIO_PIN_5   // green button  PC5  | CN10-6
-
-#define yellowBtnPort  GPIOC
-#define yellowBtnPin   GPIO_PIN_3   // yellow button PC3  | CN7-37
-
-#define blueBtnPort    GPIOB
-#define blueBtnPin     GPIO_PIN_12  // blue button   PB12 | CN10-16
-
+// Buttons live in buttons.h
 
 // ---------------- LEDs (GND on CN7-19) ----------------
 #define redLedPort     GPIOC
@@ -57,6 +47,5 @@ void Led_Toggle(GPIO_TypeDef *port, uint16_t pin);
 
 void ledSet(uint8_t pad, bool on);  // LED by pad number
 void ledsAllOff(void);
-uint8_t ledsReadButtons(void);      // 1 = pressed, bit0 green ... bit3 blue
 
 #endif
