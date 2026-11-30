@@ -144,7 +144,7 @@ int main(void)
 
   ledsInit(); //! "Initiated!" - KJ 
   ButtonsInit();
-  startGameTimer()
+  startGameTimer();
  
 
   /* USER CODE END 2 */

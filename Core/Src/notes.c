@@ -68,12 +68,18 @@ void notePlay(uint8_t pad)
     buzzerEnable(&buzzer1);
 }
 
+void playHz(uint16_t hz)
+{
+    buzzerSetNote(&buzzer1, hz, 1);
+    buzzerEnable(&buzzer1);
+}
+
 void noteStop(void)
 {
     buzzerDisable(&buzzer1);
 }
 
-//In the first age, in the first battle, when the shadows first lengthened, one stood. 
+// In the first age, in the first battle, when the shadows first lengthened, one stood. 
 // He chose the path of perpetual torment. 
 // In his ravenous hatred he found no peace. 
 // And with boiling blood he scoured the Umbral Plains seeking vengeance against the dark lords who had wronged him. 

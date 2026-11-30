@@ -44,4 +44,10 @@ void notePlay(uint8_t pad);
    */
 void noteStop(void);
 
+/**
+   * @brief  Start the buzzer on any frequency (used to play the song).
+   * @param  hz  frequency in Hz
+   */
+void playHz(uint16_t hz);
+
 #endif

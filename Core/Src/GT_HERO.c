@@ -1,88 +1,92 @@
-  #include "GT_HERO.h"
-  #include "leds.h"
-  #include "buttons.h"
-  #include "notes.h"
-  #include "Adafruit_ST77xx_Macros.h"
-  #include "Adafruit_TFTShield18_Macros.h"
-  #include "screenStuff.h"
-  #include "gameTimer.h"
-  /*
-    gameState object? (whatever the C eq of an object is ig),
+#include "GT_HERO.h"
+#include "leds.h"
+#include "buttons.h"
+#include "notes.h"
+#include "Adafruit_ST77xx_Macros.h"
+#include "Adafruit_TFTShield18_Macros.h"
+#include "screenStuff.h"
+#include "gameTimer.h"
 
-    -----------------------------------,
-    Contains:
+/*
+  gameState object? (whatever the C eq of an object is ig)
 
-      WELCOME    - title screen, wait for SELECT on joystick
-      COUNTDOWN  - 3, 2, 1... GT HERO!!!
-      PLAYING    - song plays, notes fall, buttons get read, rock on...
-      RESULT     - you win/lose + score, wait for SELECT on joystick
-  */
-  typedef enum {
-      WELCOME,
-      COUNTDOWN,
-      PLAYING,
-      RESULT
-  } gameState; //gonna open up the door when the light shines in...
-
-static gameState state;
-static uint32_t stateStartMs; //time that we entered the state
+  WELCOME   - title screen, wait for SELECT
+  COUNTDOWN - 3, 2, 1... GT HERO!!!
+  PLAYING   - song plays, notes fall, rock on...
+  RESULT    - you win/lose + score, wait for SELECT
+*/
+typedef enum {
+    WELCOME,
+    COUNTDOWN,
+    PLAYING,
+    RESULT
+} gameState; //gonna open up the door when the light shines in...
 
 #define countdownMs 3000
+#define noteGapMs 15 // silence between notes
+#define msPerPixel 10
+#define fallMs ((hitY - playTop) * msPerPixel) // top to hit bar
+#define frameMs 30
+#define maxFalling 8
+#define hitWindowMs 80 // +/- ms around the hit bar that counts as a hit
 
-static uint32_t hits, misses;   // scoring
-static uint32_t noteIdx;        // which note of the song is next
-static uint32_t lastCount;      // last countdown digit drawn
-static uint8_t lastPads;       // buttons held last pass (for the hit bars)
+typedef struct {
+    bool on;
+    bool judged; // already counted as a hit or miss
+    uint8_t lane;
+    uint32_t dropMs;
+    int16_t y;
+} fallingNote;
+
+static gameState state;
+static uint32_t stateStartMs;
+static uint32_t hits, misses;
+static uint32_t lastCount;
+static uint8_t lastPads;
 static bool lastSelect = true;
 
-static void padOutput(uint8_t pad, bool on)  // LED + buzzer
-{
+static uint32_t noteIdx, playMs; // next note to play, and when
+static uint32_t dropIdx, dropMs; // next note to drop, and when
+static uint32_t lastFrameMs;
+static fallingNote falling[maxFalling];
+
+static void padSet(uint8_t pad, bool on) {
     ledSet(pad, on);
-
-    if (on) {
-        notePlay(pad);
-    }
-    else {
-        noteStop();
-    }
-}
-
-static void padSet(uint8_t pad, bool on)     // LED + buzzer + hit bar on screen
-{
-    padOutput(pad, on);
     screenHitBar(pad, on);
 }
 
-static void allOff(void)
-{
+static void allOff(void) {
     ledsAllOff();
     noteStop();
 }
 
 static void enterState(gameState next) {
-      state = next;                         //new state = input state (`next`)
-      stateStartMs = gameTicks;         // ms since boot, like System.bootTimeInMS  (Im java sytnaxing my way through this okay...)
-      switch (state) {
-      case WELCOME:
-          allOff();
-          screenWelcome();
-          break;
-      case COUNTDOWN:
-          allOff();
-          screenCountdownStart();
-          lastCount = 0;
-          break;
-      case PLAYING:
-          hits = misses = noteIdx = 0;
-          lastPads = 0;
-          screenPlayfield();
-          screenHud(hits, misses, songPlayableCount());
-          break;
-      case RESULT:
-          allOff();
-          screenResult(hits * 10 >= songPlayableCount() * 7, hits, songPlayableCount(), misses);  // win at 70%+
-          break;
-      }
+    state = next;
+    stateStartMs = gameTicks; // Im java sytnaxing my way through this okay...
+    switch (state) {
+    case WELCOME:
+        allOff();
+        screenWelcome();
+        break;
+    case COUNTDOWN:
+        allOff();
+        screenCountdownStart();
+        lastCount = 0;
+        break;
+    case PLAYING:
+        hits = misses = noteIdx = dropIdx = 0;
+        lastPads = 0;
+        dropMs = lastFrameMs = gameTicks;
+        playMs = gameTicks + fallMs;
+        for (int i = 0; i < maxFalling; i++) falling[i].on = false;
+        screenPlayfield();
+        screenHud(hits, misses, songPlayableCount());
+        break;
+    case RESULT:
+        allOff();
+        screenResult(hits * 10 >= songPlayableCount() * 7, hits, songPlayableCount(), misses); // win at 70%+
+        break;
+    }
 }
 // dont go crying to your mama cause you're on your own in the real world
 
@@ -91,16 +95,16 @@ void gameInit(void) {
 }
 
 void GT_HERO_Update(uint32_t buttons) {
-
-    uint32_t elapsed = gameTicks - stateStartMs; // total time elaspsed in the current state; unsigned
-    bool selectNow = !(buttons & TFTSHIELD_BUTTON_IN);  // joystick press, active low
+    uint32_t elapsed = gameTicks - stateStartMs;
+    bool selectNow = !(buttons & TFTSHIELD_BUTTON_IN); // active low
     bool selectPressed = selectNow && !lastSelect;
     lastSelect = selectNow;
 
-    if (selectPressed && state != WELCOME) {  // SELECT anywhere else -> welcome
+    if (selectPressed && state != WELCOME) {
         enterState(WELCOME);
         return;
     }
+
     switch (state) {
     case WELCOME:
         if (selectPressed) enterState(COUNTDOWN);
@@ -109,37 +113,91 @@ void GT_HERO_Update(uint32_t buttons) {
     case COUNTDOWN:
         if (elapsed >= countdownMs) {
             enterState(PLAYING);
-        } else if (3 - elapsed / 1000 != lastCount) {   // only redraw when the digit changes
+        } else if (3 - elapsed / 1000 != lastCount) {
             lastCount = 3 - elapsed / 1000;
             screenCountdownNumber(lastCount);
         }
         break;
 
-    case PLAYING:
-    {
-        uint8_t newPress = buttonsUpdate();   // debounced inside buttons.c
-        uint8_t pads     = buttonsHeld();
+    case PLAYING: {
+        uint8_t newPress = buttonsUpdate();
+        uint8_t pads = buttonsHeld();
 
-        for (uint8_t i = 0; i < NUM_PADS; i++)  // light hit bar + LED while held
+        for (uint8_t i = 0; i < NUM_PADS; i++)
             if ((pads ^ lastPads) & (1 << i)) padSet(i, pads & (1 << i));
         lastPads = pads;
 
-        // TODO: advance the song
+        // play
+        const songNote *n = songNoteAt(noteIdx);
+        if (n && gameTicks >= playMs) {
+            playHz(n->hz);
+            playMs += n->durationMs;
+            noteIdx++;
+        } else if (gameTicks >= playMs - noteGapMs) {
+            noteStop();
+        }
 
-        // TODO: move falling notes
+        // drop, fallMs ahead of play
+        const songNote *d = songNoteAt(dropIdx);
+        if (d && gameTicks >= dropMs) {
+            if (d->pad != padNone) {
+                for (int i = 0; i < maxFalling; i++) {
+                    if (!falling[i].on) {
+                        falling[i] = (fallingNote){ true, false, d->pad, dropMs, playTop };
+                        break;
+                    }
+                }
+            }
+            dropMs += d->durationMs;
+            dropIdx++;
+        } //nested if statments go brrrrrrr.
 
-        // TODO: judge newPress against the note at the hit bar 
+        // move
+        if (gameTicks - lastFrameMs >= frameMs) {
+            lastFrameMs = gameTicks;
+            for (int i = 0; i < maxFalling; i++) {
+                if (!falling[i].on) continue;
+                int16_t y = playTop + (gameTicks - falling[i].dropMs) / msPerPixel;
+                if (y == falling[i].y) continue;
+                screenEraseNote(falling[i].lane, falling[i].y);
+                if (y > playBot + noteH) {
+                    falling[i].on = false;
+                } else {
+                    screenDrawNote(falling[i].lane, y);
+                    falling[i].y = y;
+                }
+            }
+        } //if statments are a poor mans ROS
 
-        // TODO: screenHud and when the counts change
+        // doom slayers final judgment (is the note correctly hit?)
+        bool scoreChanged = false;
+        for (int i = 0; i < maxFalling; i++) {
+            if (!falling[i].on || falling[i].judged) continue;
+            uint32_t hitMs = falling[i].dropMs + fallMs;
 
-        (void)newPress;
+            if ((newPress & (1 << falling[i].lane)) 
+            && gameTicks + hitWindowMs >= hitMs 
+            && gameTicks <= hitMs + hitWindowMs) {
 
-        if (noteIdx >= songLength()) enterState(RESULT);
+                hits++;
+                newPress &= ~(1 << falling[i].lane); 
+                screenEraseNote(falling[i].lane, falling[i].y);
+                falling[i].on = false;
+                scoreChanged = true;
+
+            } else if (gameTicks > hitMs + hitWindowMs) {
+                misses++;
+                falling[i].judged = true;
+                scoreChanged = true;
+            }
+        }
+        if (scoreChanged) screenHud(hits, misses, songPlayableCount() - hits - misses);
+
+        if (!n && gameTicks >= playMs) enterState(RESULT);
         break;
     }
 
     case RESULT:
-        // SELECT is handled above and goes back to WELCOME
         break;
     }
 //At the edge of madness, in a time of sadness
