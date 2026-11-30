@@ -124,6 +124,97 @@ void GT_HERO_Update(uint32_t buttons) {
             if ((pads ^ lastPads) & (1 << i)) padSet(i, pads & (1 << i));
         lastPads = pads;
 
+        // ---- settings ----
+        #define fallMs       1500   // time for a note to fall from the top to the hit bar
+        #define hitWindowMs   150   // press within +/- this many ms of the note's time = hit
+        #define gapMs          20   // short silence at the end of each note
+        #define maxNotes       32   // array room = player notes in notes.c (raise it if you add notes)
+        #define waitY          -1   // drawnY value: not on screen yet
+        #define doneY          -2   // drawnY value: already hit or missed
+
+        // ---- per-song state (static = kept between passes) ----
+        static uint32_t noteTime[maxNotes + 1];   // ms into the song each note plays (and hits the bar); last entry = song end
+        static uint8_t  songIndex[maxNotes];      // where each note sits in notes.c's song
+        static int16_t  drawnY[maxNotes];         // row the note is drawn at, or waitY / doneY
+        static uint32_t numNotes;                 // player notes in the song
+        static uint32_t songStartedAt = 0xFFFFFFFF;
+
+        if (songStartedAt != stateStartMs) {      // first pass of a new game: build the note list
+            songStartedAt = stateStartMs;
+            // copy the player notes out of the song, skipping background notes.
+            // a background note's time goes to the note before it, so the rhythm stays the same.
+            uint32_t sum = 0, base = 0;
+            numNotes = 0;
+            for (uint32_t i = 0; i < songLength(); i++) {
+                if (songNoteAt(i)->pad != padNone) {
+                    if (numNotes == maxNotes) break;     // arrays full
+                    if (numNotes == 0) base = sum;       // song starts at the first player note
+                    noteTime[numNotes] = sum - base;
+                    songIndex[numNotes] = (uint8_t)i;
+                    drawnY[numNotes]    = waitY;
+                    numNotes++;
+                }
+                sum += songNoteAt(i)->durationMs;
+            }
+            noteTime[numNotes]  = sum - base;          // song end
+        }
+
+        // ms into the song; negative for the first fallMs so the first notes can fall in
+        int32_t t = (int32_t)elapsed - fallMs;
+
+        // TODO: advance the song -> play each note when its time comes (noteIdx = next note to play)
+        while (noteIdx < numNotes && t >= (int32_t)noteTime[noteIdx]) {
+            notePlay(0);                                                     // turn the buzzer PWM on...
+            TIM1->PSC = HAL_RCC_GetHCLKFreq() /
+                        (TIM1->ARR * songNoteAt(songIndex[noteIdx])->hz);    // ...at this note's pitch (same math as buzzerSetNote)
+            noteIdx++;
+        }
+        if (t >= (int32_t)noteTime[noteIdx] - gapMs) noteStop();   // noteTime[noteIdx] = next note (or song end) -> silence just before it
+
+        // TODO: move falling notes -> redraw a note only when its row changes
+        for (uint32_t k = 0; k < numNotes; k++) {
+            int32_t ahead = (int32_t)noteTime[k] - t;       // ms until it reaches the hit bar
+            if (ahead > fallMs) break;                       // not on screen yet, nor anything after it
+            if (drawnY[k] == doneY) continue;
+
+            uint8_t pad = songNoteAt(songIndex[k])->pad;
+            int16_t y = (int16_t)(hitY - ahead * (hitY - playTop) / fallMs);
+            if (y != drawnY[k]) {
+                if (drawnY[k] >= 0) screenEraseNote(pad, drawnY[k]);
+                screenDrawNote(pad, y);
+                drawnY[k] = y;
+            }
+        }
+
+        // TODO: judge newPress against the note at the hit bar
+        //  hit  = closest unfinished note in that lane within +/- hitWindowMs
+        //  miss = a note goes past the window with no press (presses with no note nearby are ignored)
+        for (uint8_t pad = 0; pad < NUM_PADS; pad++) {
+            if (!(newPress & (1 << pad))) continue;
+            int32_t best = -1, bestErr = hitWindowMs + 1;
+            for (uint32_t k = 0; k < numNotes; k++) {
+                int32_t err = (int32_t)noteTime[k] - t;     // + = early, - = late
+                if (err > hitWindowMs) break;                // this and later notes are too far away
+                if (drawnY[k] == doneY || songNoteAt(songIndex[k])->pad != pad) continue;
+                if (err < 0) err = -err;
+                if (err <= hitWindowMs && err < bestErr) { best = (int32_t)k; bestErr = err; }
+            }
+            if (best >= 0) {
+                if (drawnY[best] >= 0) screenEraseNote(pad, drawnY[best]);
+                drawnY[best] = doneY;
+                hits++;
+                screenHud(hits, misses, numNotes - hits - misses);
+            }
+        }
+        for (uint32_t k = 0; k < numNotes && t > (int32_t)noteTime[k] + hitWindowMs; k++) {
+            if (drawnY[k] != doneY) {
+                if (drawnY[k] >= 0) screenEraseNote(songNoteAt(songIndex[k])->pad, drawnY[k]);
+                drawnY[k] = doneY;
+                misses++;
+                screenHud(hits, misses, numNotes - hits - misses);
+            }
+        }
+
         // TODO: advance the song
 
         // TODO: move falling notes
@@ -134,7 +225,7 @@ void GT_HERO_Update(uint32_t buttons) {
 
         (void)newPress;
 
-        if (noteIdx >= songLength()) enterState(RESULT);
+        if (t > (int32_t)noteTime[numNotes] + hitWindowMs) enterState(RESULT);  // song over and every note judged
         break;
     }
 
