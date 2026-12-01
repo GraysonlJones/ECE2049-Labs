@@ -66,8 +66,10 @@ void Error_Handler(void);
 #define DISP_DCX_SEL_GPIO_Port GPIOC
 #define DISP_CS_Pin GPIO_PIN_9
 #define DISP_CS_GPIO_Port GPIOC
-#define BUZZER_PWM_Pin GPIO_PIN_8
-#define BUZZER_PWM_GPIO_Port GPIOA
+
+#define BUZZER_PWM_Pin GPIO_PIN_10 //changed
+#define BUZZER_PWM_GPIO_Port GPIOB
+
 #define SWDIO_Pin GPIO_PIN_13
 #define SWDIO_GPIO_Port GPIOA
 #define SWCLK_Pin GPIO_PIN_14

@@ -1,17 +1,16 @@
-/**
- * gameTimer.c — GT_HERO game clock (TIM2, bare-register), based on the
- * ECE2049 Lecture 3.1 stopwatch example
- *
- * Timer clock: 32 MHz (SYSCLK = HSI / 2 = 32 MHz, HCLK = PCLK1 = SYSCLK, so TIM2
- * on APB1 is clocked at 32 MHz).
- *
- *   update rate = 32 MHz / ((PSC + 1) * (ARR + 1))
- *               = 32 MHz / (32 * 1000) = 1 kHz  ->  one interrupt per 1 ms
- */
+#include <stdbool.h>
 #include "stm32h5xx.h"
 #include "gameTimer.h"
+#include "GT_HERO.h"
+#include "Adafruit_TFTShield18_API.h"
 
-volatile uint32_t gameTicks = 0;      // ms since timer start; ISR writes, main loop reads
+// TIM2 counts gameTicks, TIM3 runs the game. DMA/SPI/I2C (priority 0) and TIM2 (riority 1)
+// can interrupt TIM3 (priority 6), so transfers finish and no ticks are lost.
+
+#define tickPriority 1
+#define stepPriority 6
+
+volatile uint32_t gameTicks = 0;      // ms since timer start
 
 void startGameTimer(void) {
     RCC->APB1LENR |= RCC_APB1LENR_TIM2EN;  //  clock on (|= so the other APB1 peripherals stay on)
@@ -20,11 +19,29 @@ void startGameTimer(void) {
     TIM2->EGR  = TIM_EGR_UG;               //  load this uppppp
     TIM2->SR   = ~TIM_SR_UIF;              //  clear the flag UG just set
     TIM2->DIER = TIM_DIER_UIE;             //  interrupt on full
-    NVIC_EnableIRQ(TIM2_IRQn);             //  let TIM2's interrupt through the NVIC
+    NVIC_SetPriority(TIM2_IRQn, tickPriority);
+    NVIC_EnableIRQ(TIM2_IRQn); //  let TIM2's interrupt through the NVIC
     TIM2->CR1  = TIM_CR1_CEN;              //  send it
 }
 
-void TIM2_IRQHandler(void) {               // name must match startup_stm32h533xx.s exactly
-    TIM2->SR = ~TIM_SR_UIF;                //  clear flag FIRST or it re-fires forever
-    gameTicks++;                           //  tick up
+void startGameStepTimer(void) {
+    RCC->APB1LENR |= RCC_APB1LENR_TIM3EN;  //  same as TIM2
+    TIM3->PSC  = 31;
+    TIM3->ARR  = 999;
+    TIM3->EGR  = TIM_EGR_UG;
+    TIM3->SR   = ~TIM_SR_UIF;
+    TIM3->DIER = TIM_DIER_UIE;
+    NVIC_SetPriority(TIM3_IRQn, stepPriority);
+    NVIC_EnableIRQ(TIM3_IRQn);
+    TIM3->CR1  = TIM_CR1_CEN;
+}
+
+void TIM2_IRQHandler(void) {               
+    TIM2->SR = ~TIM_SR_UIF;                
+    gameTicks++;                           
+}
+
+void TIM3_IRQHandler(void) {
+    TIM3->SR = ~TIM_SR_UIF;
+    GT_HERO_Update(TFTShield18_readButtons());
 }

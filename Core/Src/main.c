@@ -217,15 +217,11 @@ int main(void)
 
   gameInit(); //WOulD YOu LiKe TO plAy a GAmE???
   // I think GT_HERO is a bit better than Global Thermonuclear War, just my opinion.
-
-
-  uint32_t lastButtonState = TFTSHIELD_BUTTON_ALL;
+  startGameStepTimer(); // game runs in the TIM3 interrupt 
 
   while (1) //!Main Loop
   {
-    uint32_t buttons = TFTShield18_readButtons(); //Adafruit screen buttons
-    GT_HERO_Update(buttons); //keep it current
-    lastButtonState = buttons;
+   // Do you ever think Voyager gets lonely?
   }
   /* USER CODE END 3 */
 }
@@ -494,7 +490,7 @@ static void MX_TIM1_Init(void)
   /* USER CODE BEGIN TIM1_Init 1 */
 
   /* USER CODE END TIM1_Init 1 */
-  htim1.Instance = TIM1;
+  htim1.Instance = TIM8;
   htim1.Init.Prescaler = 0;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
   htim1.Init.Period = 1400;
