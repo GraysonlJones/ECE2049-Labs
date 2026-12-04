@@ -76,6 +76,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/buttons.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/notes.c
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/gameTimer.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/link_test.c
 )
 
 # Add include paths

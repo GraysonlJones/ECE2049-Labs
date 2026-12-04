@@ -35,6 +35,10 @@
 #include "leds.h"
 #include "buttons.h"
 #include "GT_HERO.h"
+#include "link_test.h"
+
+// 1 = run the board-to-board one-byte UART wiring test instead of the game
+#define LINK_TEST 1
 #include "gameTimer.h"
 
 
@@ -207,6 +211,10 @@ int main(void)
   Display_setTextColor(ST7735_BLACK);
   Display_setCursor(Display_width() / 2 - 58, Display_height() / 2 - 5);
   Display_print("Welcome to ECE 2049!");
+
+#if LINK_TEST
+  linkTestRun();   // joystick press swaps the OTHER board's screen red <-> green. Never returns.
+#endif
 
   int32_t currNoteNum = 0;
   int32_t currOctave = 1;
