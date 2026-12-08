@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Battleship Screen Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE  a workbench tool: plain, exact, quiet; the screen is the star
+   IDEA   a chart table on a ship's bridge: the TFT sits in its black PCB bezel like a plotting screen
+   PICTURE the live 160x128 display, drawn pixel-exact as the ST7735 would draw it
+   COLOUR white / graphite, naval grey support, signal-flag yellow #ffc400 as the one accent
+   TYPE   Barlow Condensed for headings, Barlow for UI, JetBrains Mono for code and numbers
+   LAYOUT tools | display + frames | properties; generated code below */
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#111315);--panel:light-dark(#f3f3f1,#1a1d20);--panel2:light-dark(#e9e9e6,#23272b);
+ --ink:light-dark(#15171a,#e8e9ea);--mute:light-dark(#5d646b,#9aa1a8);--line:light-dark(#d6d6d2,#30353a);
+ --acc:#ffc400;--accInk:#15171a;--navy:light-dark(#3f4a55,#8d9aa7);--bad:light-dark(#c0261c,#ff6b5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:32px;text-wrap:balance}h2{font-size:19px;margin-bottom:8px}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:34px;cursor:pointer}
+button:hover{border-color:var(--navy)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input[type=number],input[type=text],select{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:4px 6px;min-height:30px;width:100%;font-size:14px}
+input[type=number]{font-family:"JetBrains Mono",monospace;font-size:13px}
+label{font-size:13px;color:var(--mute)}
+.mono{font-family:"JetBrains Mono",monospace;font-size:12.5px}
+header.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;justify-content:space-between;padding:18px max(2vw,14px) 12px;border-bottom:1px solid var(--line)}
+header.top p{margin:4px 0 0;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr) 290px;gap:0;align-items:start}
+.app>aside,.app>section{padding:14px max(1.2vw,12px)}
+aside.left{border-right:1px solid var(--line)}aside.right{border-left:1px solid var(--line)}
+.blk{margin-bottom:18px}
+.list{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;border:1px solid transparent;cursor:pointer;background:var(--panel)}
+.li:hover{border-color:var(--line)}.li.sel{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.li .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li small{color:var(--mute);font-size:12px;white-space:nowrap}
+.li canvas{image-rendering:pixelated;background:#0b0d10;border-radius:3px;flex:none}
+.tools{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.tools button{display:flex;align-items:center;gap:6px;padding:5px 9px}
+.tools svg{width:16px;height:16px;flex:none}
+.bezel{background:#0d0f11;border-radius:14px;padding:18px 18px 12px;max-width:836px;box-shadow:0 1px 0 #3a4048 inset,0 10px 30px -12px #0008}
+.stage{position:relative;width:100%;aspect-ratio:160/128;cursor:crosshair;touch-action:none;background:#000}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#cv{image-rendering:pixelated}
+.silk{display:flex;justify-content:space-between;color:#8b939c;font:12px "JetBrains Mono",monospace;margin-top:8px}
+.frames{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 6px;scroll-snap-type:x proximity}
+.fr{flex:none;width:104px;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--panel);cursor:pointer;scroll-snap-align:start}
+.fr.sel{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.fr canvas{width:92px;height:73.6px;image-rendering:pixelated;display:block;background:#000;border-radius:3px}
+.fr .meta{display:flex;align-items:center;gap:4px;margin-top:5px;font-size:12px}
+.fr input{min-height:24px;padding:1px 4px;font-size:12px}
+.stats{font:12.5px/1.5 "JetBrains Mono",monospace;color:var(--mute);margin-top:6px;min-height:20px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px}
+.fld{display:flex;flex-direction:column;gap:2px}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink);min-height:30px}
+.chk input{width:18px;height:18px;accent-color:var(--acc)}
+.sw{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin:6px 0}
+.sw button{min-height:22px;padding:0;border-radius:4px;border:1px solid #0003}
+.sw button.on{outline:2px solid var(--acc);outline-offset:1px}
+.trans{background:repeating-conic-gradient(#888 0 25%,#ccc 0 50%) 0 0/8px 8px !important}
+.colorrow{display:flex;gap:6px;align-items:center}
+.colorrow input[type=color]{width:44px;height:32px;padding:0;border:1px solid var(--line);border-radius:5px;background:none;flex:none}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.status{position:sticky;bottom:0;background:var(--ink);color:var(--bg);font:13px "JetBrains Mono",monospace;padding:6px max(2vw,14px);display:flex;justify-content:space-between;gap:12px;z-index:5}
+.code{border-top:1px solid var(--line);padding:18px max(2vw,14px) 28px}
+.code pre{background:#0d0f11;color:#d7dde3;border-radius:10px;padding:14px 16px;max-height:520px;overflow:auto;font:12.5px/1.5 "JetBrains Mono",monospace;margin:10px 0 0;tab-size:4}
+.code ol{margin:6px 0 0;padding-left:20px;max-width:70ch}.code li{margin:3px 0}
+.code code{font-family:"JetBrains Mono",monospace;font-size:13px;background:var(--panel2);padding:1px 4px;border-radius:4px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0;max-width:min(980px,96vw);width:100%}
+dialog::backdrop{background:#0008}
+.dlg{padding:16px 18px}.dlg header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px}
+.sedit{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:16px}
+.scwrap{background:var(--panel);border-radius:8px;padding:10px;display:flex;justify-content:center;align-items:center;min-height:320px;overflow:auto}
+#sc{image-rendering:pixelated;cursor:crosshair;touch-action:none}
+textarea{width:100%;min-height:300px;font:12px "JetBrains Mono",monospace;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px}
+.hint{font-size:13px;line-height:1.4;color:var(--mute);margin:-4px 0 8px}
+.lbl{font-size:12px;font-weight:600;color:var(--mute);min-width:64px}
+.spot{outline:3px solid var(--acc)!important;outline-offset:5px}
+.helpbtn{width:38px;height:38px;border-radius:50%;font:700 18px Barlow,sans-serif;padding:0}
+#help{position:fixed;inset:auto 16px 46px auto;margin:0;width:min(390px,calc(100vw - 32px));z-index:20;box-shadow:0 14px 44px -12px #000a}
+#help p{margin:0 0 8px}#help kbd{font:12px 'JetBrains Mono',monospace;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.dots{display:flex;gap:5px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.dots i.on{background:var(--acc)}
+@media(max-width:1180px){.app{grid-template-columns:220px minmax(0,1fr)}aside.right{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 24px}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}aside.left{border-right:0;border-bottom:1px solid var(--line);order:2}.app>section{order:1}aside.right{order:3}.sedit{grid-template-columns:minmax(0,1fr)}.bezel{padding:10px 10px 8px;border-radius:10px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="top">
+ <div><h1>Battleship screen editor</h1><p>160 × 128 ST7735 · RGB565 · exports <span class="mono">screensGen.c / .h</span> for the STM32H533</p></div>
+ <div class="row">
+  <button id="bNew" title="Start an empty project (undo brings the old one back)">New</button>
+  <button id="bSample" title="Load the Battleship sample screens and sprites">Sample</button>
+  <button id="bJson" title="Copy, download or load the whole project as JSON">Save / load JSON</button>
+  <button id="bUndo" title="Undo the last change (Ctrl+Z)">Undo</button><button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
+  <button id="bHelp" class="helpbtn on" title="Quick tutorial (?)" aria-label="Open the quick tutorial">?</button>
+ </div>
+</header>
+
+<main class="app">
+ <aside class="left">
+  <div class="blk" id="blkScr"><h2>Screens</h2><p class="hint">Each screen becomes one C function. An overlay plays on top of another screen at any spot, like an explosion on a board cell.</p>
+   <div class="list" id="scrList"></div>
+   <div class="row"><button id="bAddScr" title="A full screen: frame 0 clears the display">+ Screen</button><button id="bAddOv" title="An animation drawn on top of another screen at any position, e.g. an explosion on a board cell">+ Overlay</button><button id="bDupScr" title="Copy this screen">Duplicate</button><button id="bDelScr" title="Delete this screen (Undo brings it back)">Delete</button></div>
+  </div>
+  <div class="blk" id="blkSpr"><h2>Sprites</h2><p class="hint">Pixel art such as ships and explosions. Click one, then click the display to place it. Double-click to edit its pixels.</p>
+   <div class="list" id="sprList"></div>
+   <div class="row"><button id="bAddSpr" title="New blank sprite; opens the pixel editor">+ Sprite</button><button id="bEditSpr" title="Open the selected sprite in the pixel editor">Edit pixels</button><button id="bDelSpr" title="Delete the selected sprite (only if it is not placed anywhere)">Delete</button></div>
+  </div>
+  <div class="blk"><h2>Drawing colour</h2><p class="hint">Used for new shapes and text, and for the selected item.</p>
+   <div class="colorrow"><input type="color" id="colIn" aria-label="Shape colour"><span class="mono" id="colTxt"></span></div>
+   <div class="sw" id="colSw"></div>
+   <small style="color:var(--mute)">Swatches are the sprite palette. Colours are rounded to RGB565 exactly as the TFT shows them.</small>
+  </div>
+ </aside>
+
+ <section>
+  <div class="tools" id="tools"></div>
+  <p class="hint" id="toolHint"></p>
+  <div class="bezel">
+   <div class="stage" id="stage"><canvas id="cv" width="160" height="128"></canvas><canvas id="ov" width="800" height="640"></canvas></div>
+   <div class="silk"><span>1.8" TFT · ST7735 · rotation 1</span><span id="xy">x – y –</span></div>
+  </div>
+  <div class="row" id="playRow" style="margin-top:12px">
+   <span class="lbl">Playback</span>
+   <button id="bPlay" class="pri" title="Play or stop the animation (Space)">▶ Play</button>
+   <label class="chk" title="After the last frame, go back to frame 0"><input type="checkbox" id="cLoop"> Loop</label>
+   <label class="chk" title="Play using exactly the erase-and-redraw calls the generated C makes, so you see what the TFT will show"><input type="checkbox" id="cSim"> Preview as the board draws it</label>
+  </div>
+  <div class="row" style="margin-top:4px">
+   <span class="lbl">Editing</span>
+   <label class="chk" title="Show the previous frame faintly while you draw this one"><input type="checkbox" id="cOnion" checked> Ghost of previous frame</label>
+   <label class="chk" title="Moves, edits, new items and deletes apply to the same item in every frame of this screen"><input type="checkbox" id="cAll"> Edit all frames together</label>
+   <label class="chk" title="On overlays, darken the screen shown underneath so you can tell which pixels belong to the overlay. It is only a reference: it is not part of the overlay and cannot be selected."><input type="checkbox" id="cDim" checked> Dim the screen underneath</label>
+  </div>
+  <div class="row" style="margin-top:4px" title="Snap new shapes and moves to a grid, e.g. the board's 11 px cells starting at (2, 14)">
+   <span class="lbl">Snap</span>
+   <label class="chk"><input type="checkbox" id="cSnap"> Snap to grid</label>
+   <label for="snapS">cell</label><input type="number" id="snapS" min="1" max="64" value="11" style="width:62px">
+   <label for="snapX">starts at x</label><input type="number" id="snapX" value="2" style="width:58px">
+   <label for="snapY">y</label><input type="number" id="snapY" value="14" style="width:58px">
+  </div>
+  <div id="frameBox">
+  <h2 style="margin:16px 0 4px">Frames</h2>
+  <p class="hint">Click a frame to edit it. The box under each one is how long it stays on screen, in ms. + Frame copies the current frame, so you only change what moves.</p>
+  <div class="frames" id="frames"></div>
+  <div class="row"><button id="bAddFr" title="Copy this frame and put the copy after it">+ Frame</button><button id="bDelFr" title="Delete this frame">Delete frame</button><button id="bFrL" title="Move this frame earlier (,)">◀ Earlier</button><button id="bFrR" title="Move this frame later (.)">Later ▶</button></div>
+  <div class="stats" id="stats" title="What this frame costs on the real board: pixels sent over SPI and a rough time at 15 Mbit/s"></div>
+  </div>
+ </section>
+
+ <aside class="right">
+  <div class="blk"><h2>Screen settings</h2><div id="scrProps"></div></div>
+  <div class="blk"><h2>Selected item</h2><div id="props"></div></div>
+  <div class="blk"><h2>Items in this frame</h2><p class="hint">The top of the list is drawn last, so it sits on top. Click to select.</p><div class="list" id="layers"></div>
+   <div class="row"><button id="bUp" title="Draw later, on top (])">Raise</button><button id="bDown" title="Draw earlier, underneath ([)">Lower</button><button id="bDup" title="Copy the selected item (Ctrl+D)">Duplicate</button><button id="bDel" title="Delete the selected item (Delete)">Delete</button></div></div>
+ </aside>
+</main>
+
+<section class="code" id="codeSec">
+ <div class="row" style="justify-content:space-between">
+  <h2 style="margin:0">Generated C</h2>
+  <div class="row"><button id="tC" class="on" title="Show the .c file">screensGen.c</button><button id="tH" title="Show the .h file">screensGen.h</button><button id="bCopy" class="pri" title="Copy the file shown below">Copy</button><button id="bDl" title="Save the file shown below (works when the editor is opened as a local file)">Download</button></div>
+ </div>
+ <p class="hint" style="margin-top:6px">Updates live as you edit. You need both files: switch tabs to copy each one. Setup steps are under "Wiring it into the project".</p>
+ <pre id="code"></pre>
+ <details style="margin-top:12px"><summary><b>Wiring it into the project</b></summary>
+ <ol>
+  <li>Save the files as <code>Core/Src/screensGen.c</code> and <code>Core/Inc/screensGen.h</code>.</li>
+  <li>Add <code>${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/screensGen.c</code> to the source list in <code>CMakeLists.txt</code> (it lists files by name, next to <code>screenStuff.c</code>).</li>
+  <li>Static screen: call <code>screenBoard();</code> once when you enter that state.</li>
+  <li>Animation: keep a <code>static screenAnim_t anim;</code>, call <code>screenAnimStart(&amp;anim, &amp;screenExplosionAnim, x, y);</code> once, then <code>screenAnimTick(&amp;anim);</code> every game step (from your TIM3 update). It reads <code>gameTicks</code>, draws at most one frame per call and returns false when a non-looping animation ends.</li>
+  <li>Overlays draw relative to their anchor, so <code>x, y</code> is where the anchor lands on the board (for a cell: <code>boardX + col*cell + 1</code>).</li>
+  <li>Game code can draw sprites itself with <code>spriteDraw(&amp;sprCarrier[0], x, y, vertical)</code> and clear them with <code>spriteErase(...)</code>.</li>
+ </ol></details>
+</section>
+
+<div class="status"><span id="msg">Ready. Press ? for a quick tutorial.</span><span id="saved"></span></div>
+
+<dialog id="sprDlg"><div class="dlg">
+ <header><h2 style="margin:0">Sprite editor</h2><button id="sClose" class="pri">Done</button></header>
+ <div class="sedit">
+  <div>
+   <div class="row" style="margin-bottom:8px" id="sTools"></div>
+   <div class="scwrap"><canvas id="sc"></canvas></div>
+   <div class="row" style="margin-top:8px"><button id="sFH">Flip ↔</button><button id="sFV">Flip ↕</button><button id="sSL">◀</button><button id="sSR">▶</button><button id="sSU">▲</button><button id="sSD">▼</button><button id="sClr">Clear frame</button>
+   <label class="chk"><input type="checkbox" id="sOnion" checked> Onion</label></div>
+   <small style="color:var(--mute)">Left click paints, right click erases. Slot 0 is transparent: the board shows through it.</small>
+  </div>
+  <div>
+   <div class="fld"><label for="sName">Name</label><input type="text" id="sName"></div>
+   <div class="grid2" style="margin-top:6px"><div class="fld"><label for="sW">Width</label><input type="number" id="sW" min="1" max="64"></div><div class="fld"><label for="sH">Height</label><input type="number" id="sH" min="1" max="64"></div></div>
+   <h3 style="margin:12px 0 4px;font-size:16px">Palette (shared by all sprites)</h3>
+   <div class="sw" id="sPal"></div>
+   <div class="colorrow"><input type="color" id="sPalIn" aria-label="Edit palette colour"><span class="mono" id="sPalTxt"></span></div>
+   <h3 style="margin:12px 0 4px;font-size:16px">Frames</h3>
+   <div class="frames" id="sFrames" style="padding-top:4px"></div>
+   <div class="row"><button id="sAddF">+ Frame</button><button id="sDelF">Delete</button></div>
+   <h3 style="margin:12px 0 4px;font-size:16px">Preview</h3>
+   <canvas id="sPrev" style="image-rendering:pixelated;background:#0b0d10;border-radius:6px"></canvas>
+  </div>
+ </div>
+</div></dialog>
+
+<dialog id="jsonDlg"><div class="dlg">
+ <header><h2 style="margin:0">Project JSON</h2><button id="jClose" class="pri">Close</button></header>
+ <p style="margin:0 0 8px;color:var(--mute)">Your work autosaves in this browser. Keep a copy in the repo (e.g. <span class="mono">tools/battleship_screens.json</span>) so it survives a cleared browser.</p>
+ <textarea id="jTxt" spellcheck="false"></textarea>
+ <div class="row" style="margin-top:8px"><button id="jCopy" class="pri">Copy</button><button id="jDl">Download .json</button><button id="jLoad">Load from text above</button><label class="chk"><input type="file" id="jFile" accept=".json,application/json" style="max-width:220px"></label></div>
+</div></dialog>
+
+<dialog id="help" aria-labelledby="hTitle"><div class="dlg">
+ <header><h2 id="hTitle" style="margin:0"></h2><button id="hX" aria-label="Close the tutorial" title="Close (Esc)">✕</button></header>
+ <div id="hBody"></div>
+ <div class="row" style="justify-content:space-between;margin-top:12px"><div class="dots" id="hDots"></div><div class="row"><button id="hPrev">Back</button><button id="hNext" class="pri">Next</button></div></div>
+</div></dialog>
+
+<pre id="selftest" hidden></pre>
+
+<script>
+{
+'use strict';
+const W=160,H=128;
+const FONT=Uint8Array.from(atob('AAAAAAA+W09bPj5rT2s+HD58PhwYPH48GBxXfVccHF5/XhwAGDwYAP/nw+f/ABgkGAD/59vn/zBIOgYOJil5KSZAfwUFB0B/BSU/WjznPFp/PhwcCAgcHD5/FCJ/IhRfXwBfXwYJfwF/AGaJlWpgYGBgYJSi/6KUCAR+BAgQIH4gEAgIKhwICBwqCAgeEBAQEAweDB4MMDg+ODAGDj4OBgAAAAAAAABfAAAABwAHABR/FH8UJCp/KhIjEwhkYjZJViBQAAgHAwAAHCJBAABBIhwAKhx/HCoICD4ICACAcDAACAgICAgAAGBgACAQCAQCPlFJRT4AQn9AAHJJSUlGIUFJTTMYFBJ/ECdFRUU5PEpJSTFBIREJBzZJSUk2RklJKR4AABQAAABANAAAAAgUIkEUFBQUFABBIhQIAgFZCQY+QV1ZTnwSERJ8f0lJSTY+QUFBIn9BQUE+f0lJSUF/CQkJAT5BQVFzfwgICH8AQX9BACBAQT8BfwgUIkF/QEBAQH8CHAJ/fwQIEH8+QUFBPn8JCQkGPkFRIV5/CRkpRiZJSUkyAwF/AQM/QEBAPx8gQCAfP0A4QD9jFAgUYwMEeAQDYVlJTUMAf0FBQQIECBAgAEFBQX8EAgECBEBAQEBAAAMHCAAgVFR4QH8oREQ4OERERCg4REQofzhUVFQYAAh+CQIYpKSceH8IBAR4AER9QAAgQEA9AH8QKEQAAEF/QAB8BHgEeHwIBAR4OERERDj8GCQkGBgkJBj8fAgEBAhIVFRUJAQEP0QkPEBAIHwcIEAgHDxAMEA8RCgQKERMkJCQfERkVExEAAg2QQAAAHcAAABBNggAAgECBAI8JiMmPB6hoWESOkBAIHo4VFRVWSFVVXlBIlRUeEIhVVR4QCBUVXlADB5SchI5VVVVWTlUVFRZOVVUVFgAAEV8QQACRX1CAAFFfEB9EhESffAoJSjwfFRVRQAgVFR8VHwKCX9JMklJSTI6REREOjJKSEgwOkFBIXo6QkAgeACdoKB9PUJCQj09QEBAPTwk/yQkSH5JQ2YrL/wvK/8JKfYgwIh+CQMgVFR5QQAARH1BMEhISjI4QEAiegB6CgpyfQ0ZMX0mKSkvKCYpKSkmMEhNQCA4CAgICAgICAg4LxDIrLovECg0+gAAewAACBQqFCIiFCoUCFUAVQBVqlWqVar/Vf9V/wAAAP8AEBAQ/wAUFBT/ABAQ/wD/EBDwEPAUFBT8ABQU9wD/AAD/AP8UFPQE/BQUFxAfEBAfEB8UFBQfABAQEPAAAAAAHxAQEBAfEBAQEPAQAAAA/xAQEBAQEBAQEP8QAAAA/xQAAP8A/wAAHxAXAAD8BPQUFBcQFxQU9AT0AAD/APcUFBQUFBQU9wD3FBQUFxQQEB8QHxQUFPQUEBDwEPAAAB8QHwAAAB8UAAAA/BQAAPAQ8BAQ/xD/FBQU/xQQEBAfAAAAAPAQ///////w8PDw8P///wAAAAAA//8PDw8PDzhERDhE/EpKSjR+AgIGBgJ+An4CY1VJQWM4REQ8BEB+IB4gBgJ+AgKZpeelmRwqSSocTHIBckwwSk1NMDBIeEgwvGJaRj0+SUlJAH4BAQF+KioqKipERF9EREBRSkRAQERKUUAAAP8BA+CA/wAACAhrawg2EjYkNgYPCQ8GAAAYGAAAABAQADBA/wEBAB8BAR4AGR0XEgA8PDw8AAAAAAA='),c=>c.charCodeAt(0));
+const $=s=>document.querySelector(s);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const c565=(r,g,b)=>((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3);
+const rgbOf=c=>{const r=(c>>11)&31,g=(c>>5)&63,b=c&31;return[(r<<3)|(r>>2),(g<<2)|(g>>4),(b<<3)|(b>>2)]};
+const hexOf=c=>'#'+rgbOf(c).map(v=>v.toString(16).padStart(2,'0')).join('');
+const fromHex=h=>c565(parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16));
+const NAMED={0:'ST77XX_BLACK',0xFFFF:'ST77XX_WHITE',0xF800:'ST77XX_RED',0x07E0:'ST77XX_GREEN',0x001F:'ST77XX_BLUE',0x07FF:'ST77XX_CYAN',0xF81F:'ST77XX_MAGENTA',0xFFE0:'ST77XX_YELLOW',0xFC00:'ST77XX_ORANGE'};
+const hex4=c=>'0x'+c.toString(16).toUpperCase().padStart(4,'0');
+const cName=c=>NAMED[c]||hex4(c);
+const LUT=new Uint32Array(65536);
+for(let c=0;c<65536;c++){const[r,g,b]=rgbOf(c);LUT[c]=(255<<24)|(b<<16)|(g<<8)|r}
+
+/* ---------- Adafruit GFX emulation (same algorithms the board runs) ---------- */
+class FB{
+ constructor(){this.p=new Uint16Array(W*H);this.n=0;this.calls=0}
+ px(x,y,c){this.calls++;if(x<0||y<0||x>=W||y>=H)return;this.p[y*W+x]=c;this.n++}
+ fill(x,y,w,h,c){this.calls++;if(w<0){x+=w+1;w=-w}if(h<0){y+=h+1;h=-h}let x2=x+w,y2=y+h;if(x<0)x=0;if(y<0)y=0;if(x2>W)x2=W;if(y2>H)y2=H;if(x2<=x||y2<=y)return;for(let j=y;j<y2;j++)this.p.fill(c,j*W+x,j*W+x2);this.n+=(x2-x)*(y2-y)}
+ hl(x,y,w,c){this.fill(x,y,w,1,c)}
+ vl(x,y,h,c){this.fill(x,y,1,h,c)}
+ line(x0,y0,x1,y1,c){
+  if(x0===x1){if(y0>y1)[y0,y1]=[y1,y0];this.vl(x0,y0,y1-y0+1,c);return}
+  if(y0===y1){if(x0>x1)[x0,x1]=[x1,x0];this.hl(x0,y0,x1-x0+1,c);return}
+  const steep=Math.abs(y1-y0)>Math.abs(x1-x0);
+  if(steep){[x0,y0]=[y0,x0];[x1,y1]=[y1,x1]}
+  if(x0>x1){[x0,x1]=[x1,x0];[y0,y1]=[y1,y0]}
+  const dx=x1-x0,dy=Math.abs(y1-y0),ys=y0<y1?1:-1;let err=Math.trunc(dx/2);
+  for(;x0<=x1;x0++){steep?this.px(y0,x0,c):this.px(x0,y0,c);err-=dy;if(err<0){y0+=ys;err+=dx}}
+ }
+ rect(x,y,w,h,c){this.hl(x,y,w,c);this.hl(x,y+h-1,w,c);this.vl(x,y,h,c);this.vl(x+w-1,y,h,c)}
+ circle(x0,y0,r,c){
+  let f=1-r,ddx=1,ddy=-2*r,x=0,y=r;
+  this.px(x0,y0+r,c);this.px(x0,y0-r,c);this.px(x0+r,y0,c);this.px(x0-r,y0,c);
+  while(x<y){if(f>=0){y--;ddy+=2;f+=ddy}x++;ddx+=2;f+=ddx;
+   this.px(x0+x,y0+y,c);this.px(x0-x,y0+y,c);this.px(x0+x,y0-y,c);this.px(x0-x,y0-y,c);
+   this.px(x0+y,y0+x,c);this.px(x0-y,y0+x,c);this.px(x0+y,y0-x,c);this.px(x0-y,y0-x,c)}
+ }
+ cHelp(x0,y0,r,k,c){
+  let f=1-r,ddx=1,ddy=-2*r,x=0,y=r;
+  while(x<y){if(f>=0){y--;ddy+=2;f+=ddy}x++;ddx+=2;f+=ddx;
+   if(k&4){this.px(x0+x,y0+y,c);this.px(x0+y,y0+x,c)}
+   if(k&2){this.px(x0+x,y0-y,c);this.px(x0+y,y0-x,c)}
+   if(k&8){this.px(x0-y,y0+x,c);this.px(x0-x,y0+y,c)}
+   if(k&1){this.px(x0-y,y0-x,c);this.px(x0-x,y0-y,c)}}
+ }
+ fcHelp(x0,y0,r,k,d,c){
+  let f=1-r,ddx=1,ddy=-2*r,x=0,y=r,px=x,py=y;d++;
+  while(x<y){if(f>=0){y--;ddy+=2;f+=ddy}x++;ddx+=2;f+=ddx;
+   if(x<y+1){if(k&1)this.vl(x0+x,y0-y,2*y+d,c);if(k&2)this.vl(x0-x,y0-y,2*y+d,c)}
+   if(y!==py){if(k&1)this.vl(x0+py,y0-px,2*px+d,c);if(k&2)this.vl(x0-py,y0-px,2*px+d,c);py=y}
+   px=x}
+ }
+ fcircle(x0,y0,r,c){this.vl(x0,y0-r,2*r+1,c);this.fcHelp(x0,y0,r,3,0,c)}
+ rrect(x,y,w,h,r,c){const m=Math.trunc(Math.min(w,h)/2);if(r>m)r=m;
+  this.hl(x+r,y,w-2*r,c);this.hl(x+r,y+h-1,w-2*r,c);this.vl(x,y+r,h-2*r,c);this.vl(x+w-1,y+r,h-2*r,c);
+  this.cHelp(x+r,y+r,r,1,c);this.cHelp(x+w-r-1,y+r,r,2,c);this.cHelp(x+w-r-1,y+h-r-1,r,4,c);this.cHelp(x+r,y+h-r-1,r,8,c)}
+ frrect(x,y,w,h,r,c){const m=Math.trunc(Math.min(w,h)/2);if(r>m)r=m;
+  this.fill(x+r,y,w-2*r,h,c);this.fcHelp(x+w-r-1,y+r,r,1,h-2*r-1,c);this.fcHelp(x+r,y+r,r,2,h-2*r-1,c)}
+ tri(a,b,c2,d,e,f,c){this.line(a,b,c2,d,c);this.line(c2,d,e,f,c);this.line(e,f,a,b,c)}
+ ftri(x0,y0,x1,y1,x2,y2,c){
+  let a,b,y,last;
+  if(y0>y1){[y0,y1]=[y1,y0];[x0,x1]=[x1,x0]}
+  if(y1>y2){[y2,y1]=[y1,y2];[x2,x1]=[x1,x2]}
+  if(y0>y1){[y0,y1]=[y1,y0];[x0,x1]=[x1,x0]}
+  if(y0===y2){a=b=x0;if(x1<a)a=x1;else if(x1>b)b=x1;if(x2<a)a=x2;else if(x2>b)b=x2;this.hl(a,y0,b-a+1,c);return}
+  const dx01=x1-x0,dy01=y1-y0,dx02=x2-x0,dy02=y2-y0,dx12=x2-x1,dy12=y2-y1;let sa=0,sb=0;
+  last=y1===y2?y1:y1-1;
+  for(y=y0;y<=last;y++){a=x0+Math.trunc(sa/dy01);b=x0+Math.trunc(sb/dy02);sa+=dx01;sb+=dx02;if(a>b)[a,b]=[b,a];this.hl(a,y,b-a+1,c)}
+  sa=dx12*(y-y1);sb=dx02*(y-y0);
+  for(;y<=y2;y++){a=x1+Math.trunc(sa/dy12);b=x0+Math.trunc(sb/dy02);sa+=dx12;sb+=dx02;if(a>b)[a,b]=[b,a];this.hl(a,y,b-a+1,c)}
+ }
+ ch(x,y,code,c,s){
+  if(x>=W||y>=H||x+6*s-1<0||y+8*s-1<0)return;
+  if(code>=176)code++; // Adafruit GFX quirk when cp437 is off
+  code&=255;
+  for(let i=0;i<5;i++){let line=FONT[code*5+i];for(let j=0;j<8;j++,line>>=1)if(line&1){if(s===1)this.px(x+i,y+j,c);else this.fill(x+i*s,y+j*s,s,s,c)}}
+ }
+}
+// Glyph positions as Display_print lays them out (wrap on, '\n' returns to x = 0).
+function glyphs(it){const s=Math.max(1,it.size|0),out=[];let cx=textX(it),cy=it.y;
+ for(const chr of String(it.text)){const code=chr.charCodeAt(0);
+  if(chr==='\n'){cx=0;cy+=8*s;continue}if(chr==='\r')continue;
+  if(cx+6*s>W){cx=0;cy+=8*s}
+  out.push([cx,cy,code]);cx+=6*s}
+ return out}
+const textX=it=>it.center?Math.trunc((W-String(it.text).length*6*Math.max(1,it.size|0))/2):it.x;
+
+/* ---------- project model ---------- */
+let P; // {v,palette[16],sprites[],screens[]}
+const sprById=id=>P.sprites.find(s=>s.id===id);
+const scrById=id=>P.screens.find(s=>s.id===id);
+function rle(sp,f){const px=sp.frames[f]||sp.frames[0],out=[];
+ for(let r=0;r<sp.h;r++){let c=0;while(c<sp.w){const i=px[r*sp.w+c];let n=1;while(c+n<sp.w&&n<16&&px[r*sp.w+c+n]===i)n++;out.push(((n-1)<<4)|i);c+=n}}
+ return out}
+function drawSprite(fb,sp,f,x,y,vert){
+ const data=rle(sp,Math.min(f|0,sp.frames.length-1));let p=0;
+ for(let r=0;r<sp.h;r++){let c=0;while(c<sp.w){const b=data[p++],n=(b>>4)+1,i=b&15;if(i){vert?fb.vl(x+r,y+c,n,P.palette[i]):fb.hl(x+c,y+r,n,P.palette[i])}c+=n}}
+}
+function drawOne(fb,it,ox,oy){
+ const c=it.color,x=it.x+ox,y=it.y+oy;
+ switch(it.type){
+  case'frect':fb.fill(x,y,it.w,it.h,c);break;
+  case'rect':fb.rect(x,y,it.w,it.h,c);break;
+  case'frrect':fb.frrect(x,y,it.w,it.h,it.r,c);break;
+  case'rrect':fb.rrect(x,y,it.w,it.h,it.r,c);break;
+  case'line':fb.line(x,y,it.x2+ox,it.y2+oy,c);break;
+  case'fcircle':fb.fcircle(x,y,it.r,c);break;
+  case'circle':fb.circle(x,y,it.r,c);break;
+  case'ftri':fb.ftri(x,y,it.x2+ox,it.y2+oy,it.x3+ox,it.y3+oy,c);break;
+  case'tri':fb.tri(x,y,it.x2+ox,it.y2+oy,it.x3+ox,it.y3+oy,c);break;
+  case'text':{const s=Math.max(1,it.size|0);for(const[gx,gy,code]of glyphs(it))fb.ch(gx+ox,gy+oy,code,c,s);break}
+  case'grid':for(let k=0;k<=it.cols;k++)fb.vl(x+it.cw*k,y,it.rows*it.ch+1,c);for(let k=0;k<=it.rows;k++)fb.hl(x,y+it.ch*k,it.cols*it.cw+1,c);break;
+  case'sprite':{const sp=sprById(it.spr);if(sp)drawSprite(fb,sp,it.f,x,y,it.vert);break}
+  case'pixels':for(const[rx,ry,n,pc]of pixRuns(it))fb.hl(x+rx,y+ry,n,pc);break;
+ }
+}
+// A pixel layer stores d = {"dx,dy": colour} relative to (x, y). Runs = [dx, dy, length, colour] per row, left to right.
+function pixRuns(it){const rows=new Map();for(const k in it.d||{}){const[a,b]=k.split(',').map(Number);if(!rows.has(b))rows.set(b,[]);rows.get(b).push([a,it.d[k]])}
+ const out=[];for(const y of[...rows.keys()].sort((a,b)=>a-b)){const arr=rows.get(y).sort((a,b)=>a[0]-b[0]);let i=0;
+  while(i<arr.length){let j=i;while(j+1<arr.length&&arr[j+1][0]===arr[j][0]+1&&arr[j+1][1]===arr[i][1])j++;out.push([arr[i][0],y,j-i+1,arr[i][1]]);i=j+1}}
+ return out}
+const rep=it=>it.rep||{nx:1,ny:1,dx:0,dy:0};
+function drawItem(fb,it){const r=rep(it);for(let i=0;i<r.nx;i++)for(let j=0;j<r.ny;j++)drawOne(fb,it,i*r.dx,j*r.dy)}
+function bbox1(it){
+ switch(it.type){
+  case'frect':case'rect':case'frrect':case'rrect':return{x:it.w<0?it.x+it.w+1:it.x,y:it.h<0?it.y+it.h+1:it.y,w:Math.abs(it.w),h:Math.abs(it.h)};
+  case'line':return{x:Math.min(it.x,it.x2),y:Math.min(it.y,it.y2),w:Math.abs(it.x2-it.x)+1,h:Math.abs(it.y2-it.y)+1};
+  case'fcircle':case'circle':return{x:it.x-it.r,y:it.y-it.r,w:2*it.r+1,h:2*it.r+1};
+  case'ftri':case'tri':{const xs=[it.x,it.x2,it.x3],ys=[it.y,it.y2,it.y3],a=Math.min(...xs),b=Math.min(...ys);return{x:a,y:b,w:Math.max(...xs)-a+1,h:Math.max(...ys)-b+1}}
+  case'text':{const g=glyphs(it),s=Math.max(1,it.size|0);if(!g.length)return null;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[gx,gy]of g){x0=Math.min(x0,gx);y0=Math.min(y0,gy);x1=Math.max(x1,gx+6*s);y1=Math.max(y1,gy+8*s)}return{x:x0,y:y0,w:x1-x0,h:y1-y0}}
+  case'grid':return{x:it.x,y:it.y,w:it.cols*it.cw+1,h:it.rows*it.ch+1};
+  case'pixels':{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const k in it.d||{}){const[a,b]=k.split(',').map(Number);x0=Math.min(x0,a);y0=Math.min(y0,b);x1=Math.max(x1,a);y1=Math.max(y1,b)}if(x1<x0)return null;return{x:it.x+x0,y:it.y+y0,w:x1-x0+1,h:y1-y0+1}}
+  case'sprite':{const sp=sprById(it.spr);if(!sp)return null;return it.vert?{x:it.x,y:it.y,w:sp.h,h:sp.w}:{x:it.x,y:it.y,w:sp.w,h:sp.h}}
+ }return null}
+function bbox(it){const b=bbox1(it);if(!b||b.w<=0||b.h<=0)return null;const r=rep(it);
+ const ex=(r.nx-1)*r.dx,ey=(r.ny-1)*r.dy;return{x:b.x+Math.min(0,ex),y:b.y+Math.min(0,ey),w:b.w+Math.abs(ex),h:b.h+Math.abs(ey)}}
+function clip(b){if(!b)return null;const x=Math.max(0,b.x),y=Math.max(0,b.y),x2=Math.min(W,b.x+b.w),y2=Math.min(H,b.y+b.h);return x2>x&&y2>y?{x,y,w:x2-x,h:y2-y}:null}
+const hits=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+function canon(o){if(Array.isArray(o))return'['+o.map(canon).join(',')+']';if(o&&typeof o==='object')return'{'+Object.keys(o).sort().map(k=>JSON.stringify(k)+':'+canon(o[k])).join(',')+'}';return JSON.stringify(o)}
+
+/* Draw list for frame k. from < 0: full draw. Otherwise only what changed since frame `from`:
+   erase the old box of every removed/changed item to the background, then redraw, in z-order,
+   every changed item plus every unchanged item touching a dirty box (which may dirty more). */
+function frameOps(sc,k,from){
+ const cur=sc.frames[k].items;
+ if(from<0){const ops=sc.kind==='overlay'?[]:[{op:'clear'}];for(const it of cur)ops.push({op:'draw',it});return ops}
+ const prev=sc.frames[from].items,pm=new Map(prev.map(i=>[i.id,i])),cm=new Map(cur.map(i=>[i.id,i])),ops=[],dirty=[];
+ for(const p of prev){const c=cm.get(p.id);if(c&&canon(c)===canon(p))continue;const b=clip(bbox(p));if(b){ops.push({op:'erase',b,name:label(p)});dirty.push(b)}}
+ for(const c of cur){const p=pm.get(c.id),changed=!p||canon(p)!==canon(c),b=clip(bbox(c));
+  if(changed||(b&&dirty.some(d=>hits(d,b)))){ops.push({op:'draw',it:c});if(b)dirty.push(b)}}
+ return ops}
+function applyOps(fb,sc,ops){for(const o of ops){if(o.op==='clear')fb.fill(0,0,W,H,sc.bg);else if(o.op==='erase')fb.fill(o.b.x,o.b.y,o.b.w,o.b.h,sc.bg);else drawItem(fb,o.it)}}
+function compose(sc,fi,noBackdrop,depth=0){
+ const fb=new FB();
+ const bd=sc.kind==='overlay'&&!noBackdrop?scrById(sc.backdrop):null;
+ if(bd&&bd!==sc&&depth<3)fb.p.set(compose(bd,0,false,depth+1).p);else fb.fill(0,0,W,H,sc.bg);
+ for(const it of sc.frames[fi].items)drawItem(fb,it);
+ return fb}
+// rough SPI cost: 15 Mbit/s SPI2, 16 bits a pixel, ~8 us of window setup per call
+const estUs=(px,calls)=>px*16/15+calls*8;
+const TYPENAME={frect:'Filled rect',rect:'Rect',frrect:'Filled round rect',rrect:'Round rect',line:'Line',fcircle:'Filled circle',circle:'Circle',ftri:'Filled triangle',tri:'Triangle',text:'Text',grid:'Grid',sprite:'Sprite',pixels:'Pixels'};
+function label(it){if(it.name)return it.name;if(it.type==='text')return'"'+String(it.text).slice(0,14)+'"';if(it.type==='sprite'){const s=sprById(it.spr);return s?s.name:'Sprite'}return TYPENAME[it.type]}
+
+/* ---------- C code generation ---------- */
+function ident(s,fb){let t=String(s||'').replace(/[^A-Za-z0-9]+(.)?/g,(m,c)=>c?c.toUpperCase():'');if(!/^[A-Za-z]/.test(t))t=fb+t;return t}
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+function ex(n,o,terms){let s=o||'';const add=(neg,str)=>{s=s?`${s} ${neg?'-':'+'} ${str}`:(neg?'-':'')+str};
+ if(n!==0||(!o&&!terms.some(t=>t[0]))){if(!s)s=String(n);else add(n<0,String(Math.abs(n)))}
+ for(const[k,v]of terms){if(!k)continue;add(k<0,Math.abs(k)===1?v:`${Math.abs(k)} * ${v}`)}
+ return s}
+function cstr(s){let o='';for(const ch of String(s)){const c=ch.charCodeAt(0);if(ch==='\\'||ch==='"')o+='\\'+ch;else if(ch==='\n')o+='\\n';else if(c<32||c>126)o+='\\'+(c&255).toString(8).padStart(3,'0');else o+=ch}return o}
+function emitDraw(it,sc,ind,names){
+ const ov=sc.kind==='overlay',ax=ov?sc.ax:0,ay=ov?sc.ay:0,r=rep(it),li=r.nx>1,lj=r.ny>1;
+ const X=v=>ex(v-ax,ov?'ox':'',li?[[r.dx,'i']]:[]),Y=v=>ex(v-ay,ov?'oy':'',lj?[[r.dy,'j']]:[]);
+ const C=cName(it.color);let b=[];
+ switch(it.type){
+  case'frect':b=[`Display_fillRect(${X(it.x)}, ${Y(it.y)}, ${it.w}, ${it.h}, ${C});`];break;
+  case'rect':b=[`Display_drawRect(${X(it.x)}, ${Y(it.y)}, ${it.w}, ${it.h}, ${C});`];break;
+  case'frrect':b=[`Display_fillRoundRect(${X(it.x)}, ${Y(it.y)}, ${it.w}, ${it.h}, ${it.r}, ${C});`];break;
+  case'rrect':b=[`Display_drawRoundRect(${X(it.x)}, ${Y(it.y)}, ${it.w}, ${it.h}, ${it.r}, ${C});`];break;
+  case'line':b=[`Display_drawLine(${X(it.x)}, ${Y(it.y)}, ${X(it.x2)}, ${Y(it.y2)}, ${C});`];break;
+  case'fcircle':b=[`Display_fillCircle(${X(it.x)}, ${Y(it.y)}, ${it.r}, ${C});`];break;
+  case'circle':b=[`Display_drawCircle(${X(it.x)}, ${Y(it.y)}, ${it.r}, ${C});`];break;
+  case'ftri':b=[`Display_fillTriangle(${X(it.x)}, ${Y(it.y)}, ${X(it.x2)}, ${Y(it.y2)}, ${X(it.x3)}, ${Y(it.y3)}, ${C});`];break;
+  case'tri':b=[`Display_drawTriangle(${X(it.x)}, ${Y(it.y)}, ${X(it.x2)}, ${Y(it.y2)}, ${X(it.x3)}, ${Y(it.y3)}, ${C});`];break;
+  case'text':b=[`gfxText(${X(textX(it))}, ${Y(it.y)}, ${Math.max(1,it.size|0)}, ${C}, "${cstr(it.text)}");${it.center?'  // centred':''}`];break;
+  case'grid':b=[`for (int16_t k = 0; k <= ${it.cols}; k++) Display_drawFastVLine(${X(it.x)} + ${it.cw} * k, ${Y(it.y)}, ${it.rows*it.ch+1}, ${C});`,
+               `for (int16_t k = 0; k <= ${it.rows}; k++) Display_drawFastHLine(${X(it.x)}, ${Y(it.y)} + ${it.ch} * k, ${it.cols*it.cw+1}, ${C});`];break;
+  case'sprite':{const sp=sprById(it.spr);if(!sp)return[`${ind}// missing sprite`];const f=Math.min(it.f|0,sp.frames.length-1);
+   b=[`spriteDraw(&${names.get(sp.id)}[${f}], ${X(it.x)}, ${Y(it.y)}, ${it.vert?'true':'false'});`];break}
+  case'pixels':{const rs=pixRuns(it);if(!rs.length)return[];
+   if(rs.length<=4){b=rs.map(([rx,ry,n,pc])=>n===1?`Display_drawPixel(${X(it.x+rx)}, ${Y(it.y+ry)}, ${cName(pc)});`:`Display_drawFastHLine(${X(it.x+rx)}, ${Y(it.y+ry)}, ${n}, ${cName(pc)});`);break}
+   const term=(v,k)=>k?(k<0?` - ${-k} * ${v}`:` + ${k} * ${v}`):'';
+   const xs=(ov?'ox + ':'')+'r[k].x'+(li?term('i',r.dx):''),ys=(ov?'oy + ':'')+'r[k].y'+(lj?term('j',r.dy):'');
+   const ent=rs.map(([rx,ry,n,pc])=>`{ ${it.x+rx-ax}, ${it.y+ry-ay}, ${n}, ${cName(pc)} }`),rows=[];for(let q=0;q<ent.length;q+=4)rows.push('        '+ent.slice(q,q+4).join(', ')+(q+4<ent.length?',':''));
+   b=[`{   // ${rs.length} runs of pixels: x, y, width, colour`,`    static const struct { int16_t x, y, w; uint16_t c; } r[${rs.length}] = {`,...rows,`    };`,
+      `    for (uint16_t k = 0; k < ${rs.length}; k++)`,`        Display_drawFastHLine(${xs}, ${ys}, r[k].w, r[k].c);`,`}`];break}
+ }
+ const out=[`${ind}// ${label(it).replace(/\*\//g,'* /')}`];
+ if(!li&&!lj){for(const l of b)out.push(ind+l);return out}
+ let p=ind;
+ if(li){out.push(`${p}for (int16_t i = 0; i < ${r.nx}; i++)${lj?'':' {'}`);p+='    '}
+ if(lj){out.push(`${p}for (int16_t j = 0; j < ${r.ny}; j++) {`);p+='    '}
+ for(const l of b)out.push(p+l);
+ out.push(p.slice(4)+'}');
+ return out}
+function today(){const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function genCode(){
+ const used=new Set(),uniq=b=>{let n=b,k=2;while(used.has(n))n=b+(k++);used.add(n);return n};
+ const spN=new Map(),scN=new Map();
+ for(const s of P.sprites)spN.set(s.id,uniq('spr'+cap(ident(s.name,'Sprite'))));
+ for(const s of P.screens)scN.set(s.id,uniq('screen'+cap(ident(s.name,'Screen'))));
+ const c=[],h=[];
+ c.push(`// screensGen.c - generated by tools/screen_editor.html on ${today()}.`,
+  `// Edit the screens in the editor and regenerate rather than editing this file by hand.`,
+  `// Add Core/Src/screensGen.c to the source list in CMakeLists.txt.`,
+  `#include "screensGen.h"`,`#include "gameTimer.h"`,`#include "Adafruit_ST77xx_Macros.h"`,`#include "Adafruit_ST7735_API.h"`,``,
+  `// ---- sprites ----`,
+  `// Each row is stored as runs: high nibble = run length - 1, low nibble = palette index.`,
+  `// Index 0 is transparent, so whatever is under the sprite shows through.`,
+  `static const uint16_t spritePalette[16] = {`);
+ for(let i=0;i<16;i+=4)c.push('    '+P.palette.slice(i,i+4).map((v,k)=>i+k===0?'0x0000 /* clear */':hex4(v)).join(', ')+(i<12?',':''));
+ c.push(`};`,``);
+ for(const sp of P.sprites){const n=spN.get(sp.id);
+  sp.frames.forEach((_,f)=>{const d=rle(sp,f);c.push(`static const uint8_t ${n}F${f}[${d.length}] = {`);
+   for(let i=0;i<d.length;i+=16)c.push('    '+d.slice(i,i+16).map(v=>'0x'+v.toString(16).toUpperCase().padStart(2,'0')).join(', ')+(i+16<d.length?',':''));c.push('};')});
+  c.push(`const sprite_t ${n}[${sp.frames.length}] = { ${sp.frames.map((_,f)=>`{ ${sp.w}, ${sp.h}, ${n}F${f} }`).join(', ')} };`,``)}
+ c.push(`void spriteDraw(const sprite_t *s, int16_t x, int16_t y, bool vertical) {`,
+  `    const uint8_t *p = s->rle;`,
+  `    for (int16_t r = 0; r < s->h; r++) {`,
+  `        int16_t c = 0;`,
+  `        while (c < s->w) {`,
+  `            uint8_t n = (uint8_t)((*p >> 4) + 1), i = (uint8_t)(*p & 0x0F);`,
+  `            p++;`,
+  `            if (i) {`,
+  `                if (vertical) Display_drawFastVLine(x + r, y + c, n, spritePalette[i]);`,
+  `                else          Display_drawFastHLine(x + c, y + r, n, spritePalette[i]);`,
+  `            }`,
+  `            c += n;`,
+  `        }`,
+  `    }`,
+  `}`,``,
+  `void spriteErase(const sprite_t *s, int16_t x, int16_t y, bool vertical, uint16_t bg) {`,
+  `    if (vertical) Display_fillRect(x, y, s->h, s->w, bg);`,
+  `    else          Display_fillRect(x, y, s->w, s->h, bg);`,
+  `}`,``,
+  `static void gfxText(int16_t x, int16_t y, uint8_t size, uint16_t color, const char *s) {`,
+  `    Display_setTextSize(size, size);`,`    Display_setTextColor(color);`,`    Display_setCursor(x, y);`,`    Display_print(s);`,`}`,``,
+  `// ---- screens ----`);
+ h.push(`// screensGen.h - generated by tools/screen_editor.html on ${today()}. Do not edit by hand.`,
+  `#ifndef screensGen_H`,`#define screensGen_H`,``,`#include <stdint.h>`,`#include <stdbool.h>`,``,
+  `typedef struct { uint8_t w, h; const uint8_t *rle; } sprite_t;`,``,
+  `// One animation: frame(n) draws frame n as a change from frame n-1 (frame 0 draws everything,`,
+  `// frame count draws the loop back from the last frame to frame 0).`,
+  `typedef struct {`,`    void (*frame)(uint8_t n, int16_t ox, int16_t oy);`,`    const uint16_t *ms;     // how long each frame stays up`,`    uint8_t count;`,`    bool loop;`,`} screenAnimDef_t;`,``,
+  `typedef struct {`,`    const screenAnimDef_t *def;`,`    int16_t ox, oy;`,`    uint8_t cur;`,`    uint32_t due;           // gameTicks when the next frame is drawn`,`    bool running;`,`} screenAnim_t;`,``,
+  `void spriteDraw(const sprite_t *s, int16_t x, int16_t y, bool vertical);`,
+  `void spriteErase(const sprite_t *s, int16_t x, int16_t y, bool vertical, uint16_t bg);`,``,
+  `/** Draw frame 0 and start timing. ox, oy move an overlay; pass 0, 0 for a full screen. */`,
+  `void screenAnimStart(screenAnim_t *a, const screenAnimDef_t *def, int16_t ox, int16_t oy);`,
+  `/** Call every game step. Draws at most one frame. Returns false once a non-looping animation has ended. */`,
+  `bool screenAnimTick(screenAnim_t *a);`,
+  `void screenAnimStop(screenAnim_t *a);`,``);
+ if(P.sprites.length){h.push(`// sprites`);for(const sp of P.sprites){const n=spN.get(sp.id);h.push(`extern const sprite_t ${n}[${sp.frames.length}];   // ${sp.w} x ${sp.h}, ${sp.frames.length} frame${sp.frames.length>1?'s':''}`)}h.push(``)}
+ for(const sc of P.screens){const n=scN.get(sc.id),ov=sc.kind==='overlay',N=sc.frames.length,loop=!!sc.loop&&N>1,BG=cName(sc.bg);
+  c.push(``,`// ${sc.name}: ${ov?`overlay anchored at (${sc.ax}, ${sc.ay})`:'full screen'}, ${N} frame${N>1?'s':''}${loop?', loops':''}`);
+  c.push(`static const uint16_t ${n}Ms[${N}] = { ${sc.frames.map(f=>Math.max(1,f.ms|0)).join(', ')} };`,``);
+  c.push(`static void ${n}Frame(uint8_t n, int16_t ox, int16_t oy) {`);
+  if(!ov)c.push(`    (void)ox; (void)oy;`);
+  c.push(`    switch (n) {`);
+  const cases=[];for(let k=0;k<N;k++)cases.push([k,k?k-1:-1,k?`delta from frame ${k-1}`:'full draw']);
+  if(loop)cases.push([N,N-1,`loop: frame ${N-1} back to frame 0`]);
+  for(const[k,from,why]of cases){const tgt=k===N?0:k,ops=frameOps(sc,tgt,from);
+   const ne=ops.filter(o=>o.op==='erase').length,nd=ops.filter(o=>o.op==='draw').length;
+   c.push(`    case ${k}: {  // ${why}${from>=0?`: ${ne} erase${ne===1?'':'s'}, ${nd} draw${nd===1?'':'s'}`:''}`);
+   for(const o of ops){
+    if(o.op==='clear')c.push(`        Display_fillScreen(${BG});`);
+    else if(o.op==='erase')c.push(`        Display_fillRect(${ex(o.b.x-(ov?sc.ax:0),ov?'ox':'',[])}, ${ex(o.b.y-(ov?sc.ay:0),ov?'oy':'',[])}, ${o.b.w}, ${o.b.h}, ${BG});  // erase ${o.name.replace(/\*\//g,'* /')}`);
+    else c.push(...emitDraw(o.it,sc,'        ',spN));
+   }
+   c.push(`        break;`,`    }`)}
+  c.push(`    default:`,`        break;`,`    }`,`}`,``);
+  c.push(`const screenAnimDef_t ${n}Anim = { ${n}Frame, ${n}Ms, ${N}, ${loop?'true':'false'} };`);
+  if(ov)c.push(`void ${n}(int16_t x, int16_t y) { ${n}Frame(0, x, y); }`);else c.push(`void ${n}(void) { ${n}Frame(0, 0, 0); }`);
+  h.push(`// ${sc.name}: ${ov?`overlay, anchor goes at (x, y)`:'full screen'}, ${N} frame${N>1?'s':''}${loop?', loops':''}`,
+   `extern const screenAnimDef_t ${n}Anim;`,ov?`void ${n}(int16_t x, int16_t y);   // frame 0 only`:`void ${n}(void);   // frame 0 only`,``);
+ }
+ c.push(``,`// ---- player ----`,
+  `void screenAnimStart(screenAnim_t *a, const screenAnimDef_t *def, int16_t ox, int16_t oy) {`,
+  `    a->def = def; a->ox = ox; a->oy = oy; a->cur = 0; a->running = true;`,
+  `    def->frame(0, ox, oy);`,
+  `    a->due = gameTicks + def->ms[0];`,
+  `}`,``,
+  `bool screenAnimTick(screenAnim_t *a) {`,
+  `    if (!a->running || (int32_t)(gameTicks - a->due) < 0) return a->running;`,
+  `    uint8_t next = (uint8_t)(a->cur + 1);`,
+  `    if (next >= a->def->count) {`,
+  `        if (!a->def->loop) { a->running = false; return false; }   // last frame stays on screen`,
+  `        a->def->frame(a->def->count, a->ox, a->oy);                // draws the way back to frame 0`,
+  `        next = 0;`,
+  `    } else {`,
+  `        a->def->frame(next, a->ox, a->oy);`,
+  `    }`,
+  `    a->cur = next;`,
+  `    a->due += a->def->ms[next];`,
+  `    return true;`,
+  `}`,``,
+  `void screenAnimStop(screenAnim_t *a) { a->running = false; }`,``);
+ h.push(`#endif`,``);
+ return{c:c.join('\n'),h:h.join('\n')}}
+
+/* ---------- sample project ---------- */
+const PAL_RGB=[[255,0,255],[0,0,0],[255,255,255],[192,192,192],[128,128,128],[64,64,64],[8,28,72],[16,64,140],[120,180,230],[232,24,24],[255,128,0],[255,220,0],[120,0,0],[110,122,136],[52,58,66],[40,200,80]];
+const PALETTE=()=>PAL_RGB.map(([r,g,b])=>c565(r,g,b));
+function blankSprite(name,w,h){return{id:uid(),name,w,h,frames:[new Array(w*h).fill(0)]}}
+function shipSprite(name,len){const w=len*11-3,h=7,s=blankSprite(name,w,h),px=s.frames[0],set=(x,y,i)=>{if(x>=0&&y>=0&&x<w&&y<h)px[y*w+x]=i};
+ for(let y=0;y<h;y++){const d=Math.abs(y-3),l=d>=3?1:0,r=w-1-d*2;for(let x=l;x<=r;x++)set(x,y,(x===l||x===r||y===0||y===h-1)?14:13)}
+ const a=Math.round(w*.34),b=Math.round(w*.56);for(let x=a;x<=b;x++)for(let y=2;y<=4;y++)set(x,y,y===2?2:3);set(b-1,1,5);set(b-2,1,5);
+ set(3,3,5);set(4,3,5);set(w-9,3,5);set(w-8,3,5);if(len>3){set(a-4,3,5);set(a-3,3,5)}
+ return s}
+function explosionSprite(){const n=9,s=blankSprite('Explosion',n,n);s.frames=[];
+ const R=[1.6,3.1,4.3,4.6];
+ for(let k=0;k<4;k++){const px=new Array(n*n).fill(0);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const d=Math.hypot(x-4,y-4),j=((x*7+y*13+k*5)%3)*.45,rr=R[k]+j-.4;
+   if(d>rr)continue;const t=d/rr;
+   if(k<3)px[y*n+x]=t<.4?(k===2?10:11):t<.75?10:9;else px[y*n+x]=((x+y)%2)?(t<.6?4:5):(t<.5?12:0)}
+  s.frames.push(px)}
+ return s}
+function mk(type,o){return Object.assign({id:uid(),type,color:0xFFFF},o)}
+function sampleProject(){
+ const pal=PALETTE(),deep=pal[6],sea=pal[7],foam=pal[8],car=shipSprite('Carrier',5),bat=shipSprite('Battleship',4),cru=shipSprite('Cruiser',3),des=shipSprite('Destroyer',2),boom=explosionSprite();
+ // Title: drifting waves, bobbing carrier, blinking prompt
+ const title=mk('text',{text:'BATTLESHIP',x:0,y:16,size:2,center:true}),sky=mk('frect',{name:'Sky',x:0,y:0,w:160,h:70,color:deep}),
+  waves=mk('frect',{name:'Waves',x:4,y:86,w:6,h:1,color:foam,rep:{nx:9,ny:2,dx:20,dy:12}}),ship=mk('sprite',{spr:car.id,f:0,x:53,y:72,vert:false}),
+  sub=mk('text',{text:'two-board naval combat',x:0,y:40,size:1,center:true,color:foam}),press=mk('text',{text:'Press the joystick',x:0,y:112,size:1,center:true});
+ const tf=[0,1,2,3].map(k=>{const w=clone(waves);w.x=4+5*k;const s=clone(ship);s.y=72+(k%2);const items=[clone(sky),clone(title),clone(sub),w,s];if(k<2)items.push(clone(press));return{ms:160,items}});
+ // Board
+ const B={x:2,y:14};const at=(c,r)=>({x:B.x+c*11+2,y:B.y+r*11+2});
+ const board={id:uid(),name:'Board',kind:'screen',bg:deep,loop:false,ax:0,ay:0,backdrop:null,frames:[{ms:500,items:[
+  mk('text',{text:'YOUR FLEET',x:2,y:3,size:1}),
+  mk('frect',{name:'Water',x:2,y:14,w:111,h:111,color:sea}),
+  mk('grid',{name:'Board grid',x:2,y:14,cols:10,rows:10,cw:11,ch:11,color:c565(60,110,180)}),
+  mk('sprite',{spr:car.id,f:0,...at(1,1),vert:false}),mk('sprite',{spr:bat.id,f:0,...at(7,3),vert:true}),
+  mk('sprite',{spr:cru.id,f:0,...at(1,6),vert:false}),mk('sprite',{spr:des.id,f:0,...at(4,7),vert:true}),
+  mk('text',{text:'SHIPS',x:120,y:16,size:1,color:pal[4]}),mk('text',{text:'5',x:120,y:26,size:2}),
+  mk('text',{text:'HITS',x:120,y:50,size:1,color:pal[4]}),mk('text',{text:'0',x:120,y:60,size:2}),
+  mk('text',{text:'TURN',x:120,y:88,size:1,color:pal[4]}),mk('text',{text:'YOU',x:120,y:98,size:1,color:pal[11]})]}]};
+ // Explosion on the carrier at column 3, row 1 (cell interior top-left = anchor)
+ const ax=B.x+3*11+1,ay=B.y+1*11+1;
+ const exf=[0,1,2,3].map(k=>({ms:k===3?120:70,items:[mk('sprite',{id:'boom',spr:boom.id,f:k,x:ax,y:ay,vert:false})]}));
+ exf.forEach(f=>f.items[0].id='boom');
+ exf.push({ms:400,items:[mk('fcircle',{name:'Hit peg',x:ax+4,y:ay+4,r:3,color:pal[9]}),mk('fcircle',{name:'Hit core',x:ax+4,y:ay+4,r:1,color:pal[11]})]});
+ const explosion={id:uid(),name:'Explosion',kind:'overlay',bg:sea,loop:false,ax,ay,backdrop:board.id,frames:exf};
+ // Splash (miss) at column 6, row 4
+ const sx=B.x+6*11+1,sy=B.y+4*11+1,ring=mk('circle',{name:'Ring',x:sx+4,y:sy+4,r:1,color:foam});
+ const spf=[1,2,3,4].map(r=>{const g=clone(ring);g.r=r;g.color=r%2?foam:0xFFFF;return{ms:70,items:[g]}});
+ spf.push({ms:400,items:[mk('fcircle',{name:'Miss peg',x:sx+4,y:sy+4,r:2,color:0xFFFF})]});
+ const splash={id:uid(),name:'Splash',kind:'overlay',bg:sea,loop:false,ax:sx,ay:sy,backdrop:board.id,frames:spf};
+ return{v:1,palette:pal,sprites:[car,bat,cru,des,boom],screens:[{id:uid(),name:'Title',kind:'screen',bg:sea,loop:true,ax:0,ay:0,backdrop:null,frames:tf},board,explosion,splash]}}
+function blankProject(){return{v:1,palette:PALETTE(),sprites:[],screens:[newScreen('Screen 1','screen')]}}
+function newScreen(name,kind){return{id:uid(),name,kind,bg:0,loop:false,ax:0,ay:0,backdrop:null,frames:[{ms:100,items:[]}]}}
+function validProject(p){return p&&Array.isArray(p.screens)&&p.screens.length&&Array.isArray(p.sprites)&&Array.isArray(p.palette)&&p.palette.length===16&&p.screens.every(s=>Array.isArray(s.frames)&&s.frames.length&&s.frames.every(f=>Array.isArray(f.items)))}
+
+/* ---------- self test (open with #selftest): delta draws must reproduce every frame exactly ---------- */
+function selfTest(){const out=[];let bad=0;
+ {const a=mk('pixels',{id:'pxA',name:'Px',x:10,y:10,d:{'0,0':0xFFFF,'1,0':0xFFFF,'2,0':0xF800,'0,3':0x07E0,'5,5':0x001F,'6,5':0x001F,'8,8':0xFFFF,'10,8':0xFFFF,'2,6':0x07E0}}),b=clone(a);b.x=12;b.d['3,1']=0xFFE0;delete b.d['0,3'];
+  const under=mk('frect',{id:'pxU',x:8,y:8,w:12,h:12,color:0x8410}),few=mk('pixels',{id:'pxF',x:40,y:40,d:{'0,0':0xFFFF}}),fewB=clone(few);fewB.y=41;
+  P.screens.push({id:'tpx',name:'PixelTest',kind:'screen',bg:0,loop:true,ax:0,ay:0,backdrop:null,frames:[{ms:50,items:[clone(under),a,few]},{ms:50,items:[clone(under),b,fewB]}]});
+  const oa=clone(a),ob=clone(b);oa.rep=ob.rep={nx:2,ny:1,dx:-20,dy:0};
+  P.screens.push({id:'tpo',name:'PixelOverlay',kind:'overlay',bg:0x1211,loop:true,ax:10,ay:10,backdrop:null,frames:[{ms:50,items:[oa]},{ms:50,items:[ob]}]})}
+ for(const sc of P.screens){const N=sc.frames.length,fb=new FB();if(sc.kind==='overlay')fb.fill(0,0,W,H,sc.bg);applyOps(fb,sc,frameOps(sc,0,-1));
+  const cmp=(k,tag)=>{const ref=compose(sc,k,true);let d=0;for(let i=0;i<W*H;i++)if(ref.p[i]!==fb.p[i])d++;out.push(`${sc.name} ${tag}: ${d?d+' px differ':'ok'}`);if(d)bad++};
+  cmp(0,'frame 0');for(let k=1;k<N;k++){applyOps(fb,sc,frameOps(sc,k,k-1));cmp(k,'frame '+k)}
+  if(sc.loop&&N>1){applyOps(fb,sc,frameOps(sc,0,N-1));cmp(0,'loop to 0')}}
+ for(const sp of P.sprites)sp.frames.forEach((px,f)=>{const fb=new FB();fb.fill(0,0,W,H,1);drawSprite(fb,sp,f,0,0,false);let d=0;for(let y=0;y<sp.h;y++)for(let x=0;x<sp.w;x++){const i=px[y*sp.w+x],want=i?P.palette[i]:1;if(fb.p[y*W+x]!==want)d++}out.push(`sprite ${sp.name} f${f}: ${d?d+' px differ':'ok'}`);if(d)bad++});
+ const g=genCode();out.push(`code: ${g.c.split('\n').length} lines .c, ${g.h.split('\n').length} lines .h`);
+ return(bad?'FAIL ':'PASS ')+'\n'+out.join('\n')+'\n----C----\n'+g.c+'\n----H----\n'+g.h}
+
+/* ---------- editor state ---------- */
+const ST={scr:null,fr:0,sel:null,tool:'select',fill:true,color:0xFFFF,spr:null,playing:false,timer:0,simFb:null};
+let undo=[],redo=[];
+function snapshot(){return JSON.stringify({P,scr:ST.scr,fr:ST.fr})}
+function pushUndo(){undo.push(snapshot());if(undo.length>80)undo.shift();redo=[]}
+function restore(s){const o=JSON.parse(s);P=o.P;ST.scr=o.scr;ST.fr=o.fr;fixState();refreshAll()}
+function doUndo(){if(!undo.length)return msg('Nothing to undo.');redo.push(snapshot());restore(undo.pop());msg('Undone.')}
+function doRedo(){if(!redo.length)return msg('Nothing to redo.');undo.push(snapshot());restore(redo.pop());msg('Redone.')}
+const SC=()=>scrById(ST.scr)||P.screens[0];
+const FR=()=>SC().frames[ST.fr];
+const SEL=()=>ST.sel?FR().items.find(i=>i.id===ST.sel):null;
+function fixState(){if(!scrById(ST.scr))ST.scr=P.screens[0].id;const s=SC();if(ST.fr>=s.frames.length)ST.fr=s.frames.length-1;if(ST.fr<0)ST.fr=0;if(ST.sel&&!SEL())ST.sel=null;if(ST.spr&&!sprById(ST.spr))ST.spr=null;if(!ST.spr&&P.sprites[0])ST.spr=P.sprites[0].id}
+const ALL=()=>$('#cAll').checked;
+// every copy of item id across this screen's frames (just the current frame unless "apply to all frames")
+function copies(id){const s=SC();return ALL()?s.frames.map(f=>f.items.find(i=>i.id===id)).filter(Boolean):[FR().items.find(i=>i.id===id)].filter(Boolean)}
+let msgT=0;function msg(t){$('#msg').textContent=t;clearTimeout(msgT);msgT=setTimeout(()=>$('#msg').textContent='Ready. Press ? for a quick tutorial.',4000)}
+
+/* ---------- canvas output ---------- */
+function paint(ctx,fb){const id=ctx.createImageData(W,H),u=new Uint32Array(id.data.buffer);for(let i=0;i<W*H;i++)u[i]=LUT[fb.p[i]];ctx.putImageData(id,0,0)}
+const cv=$('#cv'),cx=cv.getContext('2d'),ovc=$('#ov'),ox=ovc.getContext('2d'),Z=5;
+let temp=null; // shape being dragged out
+function draw(){
+ const sc=SC();let fb;
+ if(ST.playing&&ST.simFb)fb=ST.simFb;else{fb=compose(sc,ST.fr);if(temp)drawItem(fb,temp)}
+ paint(cx,fb);
+ ox.clearRect(0,0,ovc.width,ovc.height);
+ if(ST.playing)return;
+ if($('#cOnion').checked&&ST.fr>0){const pv=compose(sc,ST.fr-1);ox.globalAlpha=.38;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(pv.p[i]!==fb.p[i]){ox.fillStyle=hexOf(pv.p[i]);ox.fillRect(x*Z,y*Z,Z,Z)}}ox.globalAlpha=1}
+ if($('#cSnap').checked){const s=+$('#snapS').value||1,o1=+$('#snapX').value||0,o2=+$('#snapY').value||0;if(s>=3){ox.strokeStyle='rgba(255,196,0,.28)';ox.lineWidth=1;ox.beginPath();
+  for(let x=((o1%s)+s)%s;x<=W;x+=s){ox.moveTo(x*Z+.5,0);ox.lineTo(x*Z+.5,H*Z)}for(let y=((o2%s)+s)%s;y<=H;y+=s){ox.moveTo(0,y*Z+.5);ox.lineTo(W*Z,y*Z+.5)}ox.stroke()}}
+ if(sc.kind==='overlay'&&$('#cDim').checked&&!temp){const bd=scrById(sc.backdrop);if(bd&&bd!==sc){const bp=compose(bd,0).p;ox.fillStyle='rgba(0,0,0,.55)';for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(bp[i]===fb.p[i])ox.fillRect(x*Z,y*Z,Z,Z)}}}
+ if(sc.kind==='overlay'){ox.strokeStyle='#ff3cf0';ox.lineWidth=2;const ax=sc.ax*Z,ay=sc.ay*Z;ox.beginPath();ox.moveTo(ax-12,ay);ox.lineTo(ax+12,ay);ox.moveTo(ax,ay-12);ox.lineTo(ax,ay+12);ox.stroke()}
+ const it=SEL();if(it){const b=bbox(it);if(b){ox.lineWidth=2;ox.setLineDash([6,4]);ox.strokeStyle='#000';ox.strokeRect(b.x*Z-1,b.y*Z-1,b.w*Z+2,b.h*Z+2);ox.strokeStyle='#ffc400';ox.lineDashOffset=5;ox.strokeRect(b.x*Z-1,b.y*Z-1,b.w*Z+2,b.h*Z+2);ox.setLineDash([]);ox.lineDashOffset=0;
+  if(resizable(it)){const h=handlePt(it);ox.fillStyle='#ffc400';ox.strokeStyle='#000';ox.fillRect(h.x*Z-5,h.y*Z-5,10,10);ox.strokeRect(h.x*Z-5,h.y*Z-5,10,10)}}}
+}
+function frameStats(sc,k){const ops=k===0?frameOps(sc,0,-1):frameOps(sc,k,k-1),fb=new FB();applyOps(fb,sc,ops);return{px:fb.n,calls:fb.calls,ops}}
+function showStats(){const sc=SC(),k=ST.fr,s=frameStats(sc,k),us=estUs(s.px,s.calls),e=s.ops.filter(o=>o.op==='erase').length,d=s.ops.filter(o=>o.op==='draw').length;
+ $('#stats').textContent=`Frame ${k}${k?` (change from ${k-1})`:' (full draw)'}: ${e} erase, ${d} draw · ${s.px.toLocaleString()} px, ${s.calls.toLocaleString()} SPI calls · about ${us>=1000?(us/1000).toFixed(1)+' ms':Math.round(us)+' µs'} at 15 Mbit/s`}
+
+/* ---------- UI: lists & panels ---------- */
+const ICON={select:'<path d="M3 2l10 6-4.5 1.2L11 14l-2 1-2.4-4.6L3 13z" fill="currentColor"/>',rect:'<rect x="2.5" y="3.5" width="11" height="9" fill="none" stroke="currentColor" stroke-width="1.6"/>',rrect:'<rect x="2.5" y="3.5" width="11" height="9" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/>',line:'<path d="M3 13L13 3" stroke="currentColor" stroke-width="1.8"/>',circle:'<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/>',tri:'<path d="M8 2.5l6 11H2z" fill="none" stroke="currentColor" stroke-width="1.6"/>',text:'<path d="M3 3h10M8 3v10" stroke="currentColor" stroke-width="1.8"/>',grid:'<path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12" fill="none" stroke="currentColor" stroke-width="1.2"/>',sprite:'<path d="M2 9h12l-2 3H4zM6 6h4v3H6zM8 3v3" fill="currentColor"/>',pixel:'<path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="2" y="12" width="3" height="3" fill="currentColor"/>',fill:'<rect x="2.5" y="2.5" width="11" height="11" fill="currentColor"/>'};
+const TOOLS=[['select','Select','V'],['pixel','Pixel','P'],['rect','Rect','R'],['rrect','Round rect','U'],['line','Line','L'],['circle','Circle','C'],['tri','Triangle','A'],['text','Text','T'],['grid','Grid','G'],['sprite','Sprite','S']];
+const TOOLHINT={pixel:'Pixel: click or drag to paint one pixel at a time in the drawing colour. Right-click (or hold Shift) erases, Alt+click picks a colour off the screen. Paints into the selected Pixels item, or makes one.',select:'Select: click an item to select it, drag to move it, drag its yellow square to resize. Arrow keys nudge (Shift = bigger steps).',rect:'Rect: drag on the display. The Fill button switches between filled and outline.',rrect:'Round rect: drag on the display; set the corner radius on the right.',line:'Line: drag from one end to the other.',circle:'Circle: press at the centre and drag out to the radius.',tri:'Triangle: drag a box; the three corners can be edited on the right.',text:'Text: click where the text should start, then type it on the right. Uses the board\'s real 5x7 font.',grid:'Grid: click once to drop a copy of your board grid (same spot, cell size and colour). Drag instead for a different number of cells, with the same cell size as the board.',sprite:'Sprite: click to place the sprite picked in the left list. Shift+click places it vertical.'};
+function renderTools(){$('#toolHint').textContent=TOOLHINT[ST.tool]||'';$('#tools').innerHTML=TOOLS.map(([k,n,s])=>`<button data-tool="${k}" class="${ST.tool===k?'on':''}" title="${n} (${s})"><svg viewBox="0 0 16 16">${ICON[k]}</svg>${n}</button>`).join('')+`<button id="bFill" class="${ST.fill?'on':''}" title="Filled shapes (F)"><svg viewBox="0 0 16 16">${ICON.fill}</svg>Fill</button>`}
+function thumbCanvas(fb,cls){const c=document.createElement('canvas');c.width=W;c.height=H;paint(c.getContext('2d'),fb);if(cls)c.className=cls;return c}
+function sprThumb(sp,f=0,scale=2){const c=document.createElement('canvas');c.width=sp.w;c.height=sp.h;const g=c.getContext('2d'),id=g.createImageData(sp.w,sp.h),u=new Uint32Array(id.data.buffer),px=sp.frames[f]||sp.frames[0];
+ for(let i=0;i<px.length;i++)u[i]=px[i]?LUT[P.palette[px[i]]]:0;g.putImageData(id,0,0);const s=Math.max(1,Math.min(scale,Math.floor(64/sp.w)||1));c.style.width=sp.w*s+'px';c.style.height=sp.h*s+'px';return c}
+function renderScreens(){const L=$('#scrList');L.innerHTML='';for(const s of P.screens){const d=document.createElement('div');d.className='li'+(s.id===ST.scr?' sel':'');
+ const t=thumbCanvas(compose(s,0));t.style.width='40px';t.style.height='32px';d.append(t);d.insertAdjacentHTML('beforeend',`<span class="nm">${esc(s.name)}</span><small>${s.kind==='overlay'?'overlay · ':''}${s.frames.length}f</small>`);
+ d.onclick=()=>{stop();ST.scr=s.id;ST.fr=0;ST.sel=null;refreshAll()};L.append(d)}}
+function renderSprites(){const L=$('#sprList');L.innerHTML='';if(!P.sprites.length)L.innerHTML='<div class="empty">No sprites yet.</div>';
+ for(const s of P.sprites){const d=document.createElement('div');d.className='li'+(s.id===ST.spr?' sel':'');d.append(sprThumb(s));d.insertAdjacentHTML('beforeend',`<span class="nm">${esc(s.name)}</span><small>${s.w}×${s.h}${s.frames.length>1?' · '+s.frames.length+'f':''}</small>`);
+  d.onclick=()=>{ST.spr=s.id;if(ST.tool!=='sprite'){ST.tool='sprite';renderTools()}renderSprites();msg(`Click the display to place ${s.name}. Double-click the list entry to edit it.`)};d.ondblclick=()=>openSprite(s.id);L.append(d)}}
+function renderFrames(){const sc=SC(),L=$('#frames');L.innerHTML='';sc.frames.forEach((f,k)=>{const d=document.createElement('div');d.className='fr'+(k===ST.fr?' sel':'');d.append(thumbCanvas(compose(sc,k)));
+ d.insertAdjacentHTML('beforeend',`<div class="meta"><b>${k}</b><input type="number" min="1" max="65535" value="${f.ms|0}" aria-label="Frame ${k} duration in ms"><span>ms</span></div>`);
+ d.onclick=e=>{if(e.target.tagName==='INPUT')return;stop();ST.fr=k;ST.sel=SEL()?ST.sel:null;refreshAll()};
+ const inp=d.querySelector('input');inp.onfocus=()=>pushUndo();inp.oninput=()=>{f.ms=Math.max(1,Math.min(65535,+inp.value|0));changed(false)};L.append(d)});
+ const cur=L.children[ST.fr];if(cur&&(cur.offsetLeft<L.scrollLeft||cur.offsetLeft+cur.offsetWidth>L.scrollLeft+L.clientWidth))L.scrollLeft=cur.offsetLeft-8}
+function fld(key,lab,val,type='number',extra=''){return`<div class="fld"><label for="p_${key}">${lab}</label><input id="p_${key}" data-k="${key}" type="${type}" value="${esc(val)}" ${extra}></div>`}
+function renderScrProps(){const s=SC();const opts=P.screens.filter(o=>o!==s).map(o=>`<option value="${o.id}" ${o.id===s.backdrop?'selected':''}>${esc(o.name)}</option>`).join('');
+ $('#scrProps').innerHTML=`${fld('name','Name',s.name,'text')}
+ <div class="grid2" style="margin-top:6px"><div class="fld"><label for="p_kind">Kind</label><select id="p_kind" data-k="kind"><option value="screen" ${s.kind==='screen'?'selected':''}>Full screen</option><option value="overlay" ${s.kind==='overlay'?'selected':''}>Overlay</option></select></div>
+ <div class="fld"><label for="p_bg">${s.kind==='overlay'?'Erase colour':'Background'}</label><div class="colorrow"><input type="color" id="p_bg" data-k="bg" value="${hexOf(s.bg)}"><span class="mono">${cName(s.bg)}</span></div></div></div>
+ ${s.kind==='overlay'?`<div class="grid2" style="margin-top:6px">${fld('ax','Anchor x',s.ax)}${fld('ay','Anchor y',s.ay)}</div>
+ <div class="fld" style="margin-top:6px"><label for="p_backdrop">Show on top of</label><select id="p_backdrop" data-k="backdrop"><option value="">(nothing)</option>${opts}</select></div>
+ <small style="color:var(--mute)">Exported coordinates are relative to the anchor (pink cross). Erased areas are filled with the erase colour, so keep overlays inside one cell or redraw lines they cover.</small>`:''}
+ <label class="chk"><input type="checkbox" data-k="loop" ${s.loop?'checked':''}> Loop animation</label>`;
+ $('#cLoop').checked=!!s.loop;
+ for(const el of $('#scrProps').querySelectorAll('[data-k]')){el.onfocus=()=>pushUndo();const ev=el.type==='checkbox'||el.tagName==='SELECT'?'change':'input';
+  el.addEventListener(ev,()=>{if(el.type==='checkbox'||el.tagName==='SELECT')pushUndo();const k=el.dataset.k;
+   if(k==='name')s.name=el.value||'Screen';else if(k==='bg')s.bg=fromHex(el.value);else if(k==='loop')s.loop=el.checked;else if(k==='kind'){s.kind=el.value;if(s.kind==='overlay'&&!s.backdrop){const o=P.screens.find(o=>o!==s&&o.kind==='screen');s.backdrop=o?o.id:null}}
+   else if(k==='backdrop')s.backdrop=el.value||null;else s[k]=+el.value|0;
+   changed(k==='kind'||k==='bg'?'panels':false);if(k==='name')renderScreens()})}}
+const FIELDS={frect:['x','y','w','h'],rect:['x','y','w','h'],frrect:['x','y','w','h','r'],rrect:['x','y','w','h','r'],line:['x','y','x2','y2'],fcircle:['x','y','r'],circle:['x','y','r'],ftri:['x','y','x2','y2','x3','y3'],tri:['x','y','x2','y2','x3','y3'],text:['x','y','size'],grid:['x','y','cols','rows','cw','ch'],sprite:['x','y','f'],pixels:['x','y']};
+const FLAB={x:'X',y:'Y',w:'Width',h:'Height',r:'Radius',x2:'X2',y2:'Y2',x3:'X3',y3:'Y3',size:'Size (1-4)',cols:'Columns',rows:'Rows',cw:'Cell w',ch:'Cell h',f:'Sprite frame'};
+const FILLPAIR={frect:'rect',rect:'frect',frrect:'rrect',rrect:'frrect',fcircle:'circle',circle:'fcircle',ftri:'tri',tri:'ftri'};
+function renderProps(){const it=SEL(),el=$('#props');if(!it){el.innerHTML=`<div class="empty">Nothing selected. Pick the Select tool (V) and click an item, or draw one.</div>`;return}
+ const r=rep(it);let h=`<div class="fld"><label for="p_name">Name (shown in comments)</label><input type="text" id="p_name" data-k="name" value="${esc(it.name||'')}" placeholder="${esc(TYPENAME[it.type])}"></div>`;
+ if(it.type==='text')h+=`<div class="fld" style="margin-top:6px"><label for="p_text">Text</label><input type="text" id="p_text" data-k="text" value="${esc(it.text)}"></div><label class="chk"><input type="checkbox" data-k="center" ${it.center?'checked':''}> Centre horizontally</label>`;
+ if(it.type==='sprite')h+=`<div class="fld" style="margin-top:6px"><label for="p_spr">Sprite</label><select id="p_spr" data-k="spr">${P.sprites.map(s=>`<option value="${s.id}" ${s.id===it.spr?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><label class="chk"><input type="checkbox" data-k="vert" ${it.vert?'checked':''}> Vertical (drawn transposed)</label>`;
+ h+=`<div class="grid3" style="margin-top:6px">${FIELDS[it.type].map(k=>fld(k,FLAB[k],it[k]??0)).join('')}</div>`;
+ if(it.type==='pixels')h+=`<p class="hint" style="margin-top:8px">${Object.keys(it.d||{}).length} pixels. Paint with the Pixel tool (P); right-click erases. X and Y move the whole layer.</p>`;
+ if(it.type!=='sprite'&&it.type!=='pixels')h+=`<div class="fld" style="margin-top:8px"><label>Colour</label><div class="colorrow"><input type="color" data-k="color" value="${hexOf(it.color)}" aria-label="Item colour"><span class="mono">${cName(it.color)}</span>${FILLPAIR[it.type]?`<label class="chk" style="margin-left:auto"><input type="checkbox" data-k="filled" ${it.type[0]==='f'?'checked':''}> Filled</label>`:''}</div></div>`;
+ h+=`<h3 style="font-size:15px;margin:10px 0 4px">Repeat (exports as a for loop)</h3><div class="grid2">${fld('nx','Count across',r.nx,'number','min="1" max="40"')}${fld('dx','Step x',r.dx)}${fld('ny','Count down',r.ny,'number','min="1" max="40"')}${fld('dy','Step y',r.dy)}</div>`;
+ el.innerHTML=h;
+ for(const inp of el.querySelectorAll('[data-k]')){const k=inp.dataset.k,chk=inp.type==='checkbox'||inp.tagName==='SELECT';inp.onfocus=()=>pushUndo();
+  inp.addEventListener(chk?'change':'input',()=>{if(chk)pushUndo();
+   for(const c of copies(it.id)){
+    if(k==='name')c.name=inp.value;else if(k==='text')c.text=inp.value;else if(k==='center'){c.center=inp.checked}else if(k==='vert')c.vert=inp.checked;else if(k==='spr'){c.spr=inp.value;c.f=0}
+    else if(k==='color')c.color=fromHex(inp.value);else if(k==='filled'){const want=inp.checked;if((c.type[0]==='f')!==want)c.type=FILLPAIR[c.type]}
+    else if(['nx','ny','dx','dy'].includes(k)){c.rep=Object.assign({nx:1,ny:1,dx:0,dy:0},c.rep);let v=+inp.value|0;if(k==='nx'||k==='ny')v=Math.max(1,Math.min(40,v));c.rep[k]=v}
+    else{let v=+inp.value|0;if(['w','h','size','cols','rows','cw','ch'].includes(k))v=Math.max(1,v);if(k==='size')v=Math.min(8,v);if(k==='r')v=Math.max(0,v);if(k==='f'){const sp=sprById(c.spr);v=Math.max(0,Math.min(sp?sp.frames.length-1:0,v))}c[k]=v}}
+   if(k==='color')inp.nextElementSibling.textContent=cName(it.color);
+   changed(chk&&k!=='center'&&k!=='vert'?'panels':false);renderLayers()})}}
+function syncPropValues(){const it=SEL();if(!it)return;for(const inp of $('#props').querySelectorAll('input[type=number][data-k]')){const k=inp.dataset.k;const v=['nx','ny','dx','dy'].includes(k)?rep(it)[k]:it[k];if(document.activeElement!==inp)inp.value=v??0}}
+function renderLayers(){const L=$('#layers'),items=FR().items;L.innerHTML='';if(!items.length){L.innerHTML='<div class="empty">Empty frame.</div>';return}
+ [...items].reverse().forEach(it=>{const d=document.createElement('div');d.className='li'+(it.id===ST.sel?' sel':'');
+  d.innerHTML=`<span style="width:14px;height:14px;border-radius:3px;flex:none;background:${it.type==='sprite'||it.type==='pixels'?'repeating-conic-gradient(#888 0 25%,#ccc 0 50%) 0 0/6px 6px':hexOf(it.color)};border:1px solid #0004"></span><span class="nm">${esc(label(it))}</span><small>${esc(TYPENAME[it.type])}</small>`;
+  d.onclick=()=>{ST.sel=it.id;ST.tool='select';renderTools();renderLayers();renderProps();draw()};L.append(d)})}
+function renderColor(){$('#colIn').value=hexOf(ST.color);$('#colTxt').textContent=cName(ST.color);
+ $('#colSw').innerHTML=P.palette.map((c,i)=>i===0?`<button class="${ST.color===0?'on':''}" style="background:#000" data-c="0" title="ST77XX_BLACK"></button>`:`<button class="${ST.color===c?'on':''}" style="background:${hexOf(c)}" data-c="${c}" title="${cName(c)}"></button>`).join('')}
+let codeTab='c',codeT=0,lastCode={c:'',h:''};
+function renderCode(){clearTimeout(codeT);codeT=setTimeout(()=>{try{lastCode=genCode()}catch(e){lastCode={c:'// generator error: '+e.message,h:''}}$('#code').textContent=lastCode[codeTab]},150)}
+let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem('bsScreenEditor.v1',JSON.stringify(P));$('#saved').textContent='Autosaved '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}catch(e){$('#saved').textContent='Autosave unavailable here: use Save / load JSON'}},400)}
+function refreshAll(){fixState();renderTools();renderScreens();renderSprites();renderFrames();renderScrProps();renderProps();renderLayers();renderColor();draw();showStats();renderCode();save()}
+// after a model change: 'panels' rebuilds the side panels too
+function changed(what){if(what==='panels'){renderScrProps();renderProps()}renderFrames();renderLayers();draw();showStats();renderCode();save();if(what==='panels')renderScreens()}
+
+/* ---------- display pointer: draw / select / move / resize ---------- */
+const stage=$('#stage');
+function pt(e){const r=stage.getBoundingClientRect();return{x:Math.max(-20,Math.min(W+20,Math.floor((e.clientX-r.left)/r.width*W))),y:Math.max(-20,Math.min(H+20,Math.floor((e.clientY-r.top)/r.height*H)))}}
+const snapOn=()=>$('#cSnap').checked;
+function snapV(v,ax){if(!snapOn())return v;const s=Math.max(1,+$('#snapS').value|0),o=+(ax==='x'?$('#snapX'):$('#snapY')).value|0;return Math.round((v-o)/s)*s+o}
+const snapP=p=>({x:snapV(p.x,'x'),y:snapV(p.y,'y')});
+function pixHit(it,p){const r=rep(it);for(let i=0;i<r.nx;i++)for(let j=0;j<r.ny;j++)if((it.d||{})[(p.x-it.x-i*r.dx)+','+(p.y-it.y-j*r.dy)]!==undefined)return true;return false}
+function hitTest(p){const items=FR().items;for(let i=items.length-1;i>=0;i--){const b=bbox(items[i]);if(b&&p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h&&(items[i].type!=='pixels'||pixHit(items[i],p)))return items[i]}return null}
+// The layer the Pixel tool paints into: the selected one, else the top one in this frame, else a new one.
+function pixLayer(){const s=SEL();if(s&&s.type==='pixels')return s;const items=FR().items;for(let i=items.length-1;i>=0;i--)if(items[i].type==='pixels'){ST.sel=items[i].id;return items[i]}
+ const it=mk('pixels',{name:'Pixels',x:0,y:0,d:{}});addItem(it);return it}
+function paintPx(id,x,y,erase){if(x<0||y<0||x>=W||y>=H)return;for(const c of copies(id)){c.d=c.d||{};const k=(x-c.x)+','+(y-c.y);if(erase)delete c.d[k];else c.d[k]=ST.color}}
+const resizable=it=>['frect','rect','frrect','rrect','fcircle','circle','line','grid'].includes(it.type);
+function handlePt(it){if(it.type==='line')return{x:it.x2+.5,y:it.y2+.5};const b=bbox1(it);return{x:b.x+b.w,y:b.y+b.h}}
+function translate(it,dx,dy){it.x+=dx;it.y+=dy;if('x2'in it){it.x2+=dx;it.y2+=dy}if('x3'in it){it.x3+=dx;it.y3+=dy}}
+function shapeFrom(a,b){const t=ST.tool,f=ST.fill,c=ST.color,sn=snapOn(),x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.max(1,Math.abs(b.x-a.x)+(sn?0:1)),h=Math.max(1,Math.abs(b.y-a.y)+(sn?0:1));
+ switch(t){case'rect':return mk(f?'frect':'rect',{x,y,w,h,color:c});
+  case'rrect':return mk(f?'frrect':'rrect',{x,y,w,h,r:Math.min(4,Math.floor(Math.min(w,h)/2)),color:c});
+  case'line':return mk('line',{x:a.x,y:a.y,x2:b.x,y2:b.y,color:c});
+  case'circle':return mk(f?'fcircle':'circle',{x:a.x,y:a.y,r:Math.max(1,Math.round(Math.hypot(b.x-a.x,b.y-a.y))),color:c});
+  case'tri':return mk(f?'ftri':'tri',{x:x,y:y+h-1,x2:x+w-1,y2:y+h-1,x3:x+Math.floor((w-1)/2),y3:y,color:c});
+  case'grid':{const tp=gridTemplate(),cw=tp?tp.cw:11,ch=tp?tp.ch:11,gc=tp?tp.color:c565(60,110,180);
+   if(a.x===b.x&&a.y===b.y)return tp?mk('grid',{name:'Board grid',x:tp.x,y:tp.y,cols:tp.cols,rows:tp.rows,cw,ch,color:gc}):mk('grid',{name:'Board grid',x:2,y:14,cols:10,rows:10,cw,ch,color:gc});
+   return mk('grid',{x,y,cols:Math.max(1,Math.round(Math.abs(b.x-a.x)/cw)),rows:Math.max(1,Math.round(Math.abs(b.y-a.y)/ch)),cw,ch,color:gc})}}}
+// The board's grid: the one on the screen shown underneath, else one on a screen named Board, else any grid.
+function gridTemplate(){const cur=SC(),bd=cur.kind==='overlay'?scrById(cur.backdrop):null,order=[bd,...P.screens.filter(s=>/board/i.test(s.name)),...P.screens].filter(Boolean);
+ for(const s of order)for(const f of s.frames)for(const it of f.items)if(it.type==='grid')return it;return null}
+function addItem(it){const s=SC();if(ALL())s.frames.forEach((f,k)=>f.items.push(k===ST.fr?it:clone(it)));else FR().items.push(it);ST.sel=it.id}
+let drag=null;
+stage.addEventListener('contextmenu',e=>{if(ST.tool==='pixel')e.preventDefault()});
+stage.addEventListener('pointerdown',e=>{if(e.button!==0&&!(e.button===2&&ST.tool==='pixel'))return;stop();const p=pt(e);stage.setPointerCapture(e.pointerId);
+ if(ST.tool==='pixel'){if(p.x<0||p.y<0||p.x>=W||p.y>=H)return;
+  if(e.altKey){ST.color=compose(SC(),ST.fr).p[p.y*W+p.x];renderColor();msg('Picked '+cName(ST.color)+'.');return}
+  pushUndo();const L=pixLayer();drag={mode:'pixel',id:L.id,erase:e.button===2||e.shiftKey,last:p};paintPx(L.id,p.x,p.y,drag.erase);draw();return}
+ if(ST.tool==='select'){const it=SEL();
+  if(it&&resizable(it)){const h=handlePt(it);if(Math.abs(p.x+.5-h.x)<=1.6&&Math.abs(p.y+.5-h.y)<=1.6){pushUndo();drag={mode:'resize',id:it.id,orig:copies(it.id).map(clone)};return}}
+  const hit=hitTest(p);ST.sel=hit?hit.id:null;{const sc=SC(),bd=sc.kind==='overlay'?scrById(sc.backdrop):null;if(!hit&&bd&&bd!==sc)msg(`That is part of "${bd.name}", shown dimmed underneath for reference. Edit it on that screen, or set Show on top of to (nothing).`)}if(hit){pushUndo();drag={mode:'move',id:hit.id,start:p,orig:copies(hit.id).map(clone),moved:false}}
+  renderProps();renderLayers();draw();return}
+ if(ST.tool==='text'){pushUndo();const q=snapP(p);addItem(mk('text',{x:q.x,y:q.y,size:1,text:'TEXT',center:false,color:ST.color}));ST.tool='select';changed('panels');renderTools();setTimeout(()=>{const t=$('#p_text');if(t){t.focus();t.select()}},0);return}
+ if(ST.tool==='sprite'){if(!sprById(ST.spr))return msg('Make or pick a sprite first (left panel).');pushUndo();const q=snapP(p);addItem(mk('sprite',{spr:ST.spr,f:0,x:q.x+(snapOn()?2:0),y:q.y+(snapOn()?2:0),vert:e.shiftKey}));changed('panels');msg('Placed. Shift+click places it vertical. Snap adds a 2 px inset so ships sit inside cells.');return}
+ const q=snapP(p);drag={mode:'create',a:q};temp=shapeFrom(q,q);draw()});
+stage.addEventListener('pointermove',e=>{const p=pt(e);$('#xy').textContent=`x ${p.x} y ${p.y}`;if(!drag)return;
+ if(drag.mode==='pixel'){let{x:x0,y:y0}=drag.last;const dx=Math.abs(p.x-x0),dy=-Math.abs(p.y-y0),sx=x0<p.x?1:-1,sy=y0<p.y?1:-1;let er=dx+dy;
+  for(;;){paintPx(drag.id,x0,y0,drag.erase);if(x0===p.x&&y0===p.y)break;const e2=2*er;if(e2>=dy){er+=dy;x0+=sx}if(e2<=dx){er+=dx;y0+=sy}}drag.last=p;draw();return}
+ if(drag.mode==='create'){temp=shapeFrom(drag.a,snapP(p));draw();return}
+ const list=copies(drag.id);
+ if(drag.mode==='move'){const o=drag.orig[0],dx0=p.x-drag.start.x,dy0=p.y-drag.start.y;const nx=snapOn()&&o.type!=='line'?snapV(o.x+dx0,'x')+(o.type==='sprite'?2:0)-(o.type==='sprite'&&snapOn()?0:0):o.x+dx0,ny=snapOn()&&o.type!=='line'?snapV(o.y+dy0,'y')+(o.type==='sprite'?2:0):o.y+dy0;
+  const dx=nx-o.x,dy=ny-o.y;if(dx||dy)drag.moved=true;list.forEach((it,k)=>{const og=drag.orig[k]||drag.orig[0];Object.assign(it,clone(og));translate(it,dx,dy)})}
+ else if(drag.mode==='resize'){const q=snapP(p);list.forEach((it,k)=>{const og=drag.orig[k]||drag.orig[0];
+  if(it.type==='line'){it.x2=q.x;it.y2=q.y}else if(it.type==='fcircle'||it.type==='circle')it.r=Math.max(1,Math.max(Math.abs(q.x-og.x),Math.abs(q.y-og.y)));
+  else if(it.type==='grid'){it.cols=Math.max(1,Math.round((q.x-og.x)/og.cw));it.rows=Math.max(1,Math.round((q.y-og.y)/og.ch))}
+  else{it.w=Math.max(1,q.x-og.x+(snapOn()?0:1));it.h=Math.max(1,q.y-og.y+(snapOn()?0:1))}})}
+ draw();syncPropValues()});
+stage.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;
+ if(d.mode==='pixel'){changed('panels');return}
+ if(d.mode==='create'){const it=temp;temp=null;pushUndo();addItem(it);changed('panels');return}
+ if(d.mode==='move'&&!d.moved){undo.pop();return}
+ changed(false);syncPropValues()});
+stage.addEventListener('pointerleave',()=>{$('#xy').textContent='x – y –'});
+
+/* ---------- playback ---------- */
+function play(){const sc=SC();if(sc.frames.length<2)return msg('Add a second frame to animate: click + Frame under the timeline.');ST.playing=true;$('#bPlay').textContent='■ Stop';
+ const sim=$('#cSim').checked;let k=0;
+ if(sim){const fb=new FB();if(sc.kind==='overlay'){const bd=scrById(sc.backdrop);if(bd&&bd!==sc)fb.p.set(compose(bd,0).p);else fb.fill(0,0,W,H,sc.bg)}applyOps(fb,sc,frameOps(sc,0,-1));ST.simFb=fb}
+ ST.fr=0;renderFrames();draw();
+ const step=()=>{if(!ST.playing)return;let n=k+1;
+  if(n>=sc.frames.length){if(!sc.loop){stop();msg('Finished: the last frame stays on screen, as screenAnimTick leaves it.');return}n=0;if(sim)applyOps(ST.simFb,sc,frameOps(sc,0,sc.frames.length-1))}
+  else if(sim)applyOps(ST.simFb,sc,frameOps(sc,n,k));
+  k=n;ST.fr=k;if(!sim)ST.simFb=compose(sc,k);
+  [...$('#frames').children].forEach((c,i)=>c.classList.toggle('sel',i===k));draw();ST.timer=setTimeout(step,Math.max(16,sc.frames[k].ms|0))};
+ if(!sim)ST.simFb=compose(sc,0);ST.timer=setTimeout(step,Math.max(16,sc.frames[0].ms|0))}
+function stop(){if(!ST.playing)return;ST.playing=false;clearTimeout(ST.timer);ST.simFb=null;$('#bPlay').textContent='▶ Play';renderFrames();draw();showStats()}
+
+/* ---------- buttons ---------- */
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='bFill'){ST.fill=!ST.fill;const it=SEL();if(it&&FILLPAIR[it.type]&&(it.type[0]==='f')!==ST.fill){pushUndo();for(const c of copies(it.id))c.type=FILLPAIR[c.type];changed('panels')}renderTools();return}ST.tool=b.dataset.tool;renderTools();if(ST.tool==='sprite'&&!P.sprites.length)msg('No sprites yet: click "+ Sprite" in the left panel.')});
+$('#colIn').addEventListener('input',e=>{ST.color=fromHex(e.target.value);$('#colTxt').textContent=cName(ST.color);applyColorToSel()});
+$('#colSw').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ST.color=+b.dataset.c;renderColor();applyColorToSel()});
+function applyColorToSel(){const it=SEL();if(!it||it.type==='sprite')return;pushUndo();for(const c of copies(it.id))c.color=ST.color;changed('panels')}
+$('#bAddScr').onclick=()=>{pushUndo();const s=newScreen('Screen '+(P.screens.length+1),'screen');P.screens.push(s);ST.scr=s.id;ST.fr=0;ST.sel=null;refreshAll()};
+$('#bAddOv').onclick=()=>{pushUndo();const s=newScreen('Overlay '+(P.screens.length+1),'overlay');const cur=SC();s.backdrop=cur.kind==='screen'?cur.id:(cur.backdrop||null);s.bg=cur.bg;s.ax=80;s.ay=64;P.screens.push(s);ST.scr=s.id;ST.fr=0;ST.sel=null;refreshAll();msg('Overlay added. Set its anchor to the point your game code will pass as x, y.')};
+$('#bDupScr').onclick=()=>{pushUndo();const s=clone(SC());s.id=uid();s.name+=' copy';P.screens.splice(P.screens.indexOf(SC())+1,0,s);ST.scr=s.id;refreshAll()};
+$('#bDelScr').onclick=()=>{if(P.screens.length<2)return msg('A project needs at least one screen.');pushUndo();const s=SC();P.screens=P.screens.filter(o=>o!==s);for(const o of P.screens)if(o.backdrop===s.id)o.backdrop=null;ST.scr=P.screens[0].id;ST.fr=0;ST.sel=null;refreshAll();msg(`Deleted ${s.name}. Undo brings it back.`)};
+$('#bAddFr').onclick=()=>{pushUndo();const s=SC(),f=clone(FR());s.frames.splice(ST.fr+1,0,f);ST.fr++;refreshAll()};
+$('#bDelFr').onclick=()=>{const s=SC();if(s.frames.length<2)return msg('A screen needs at least one frame.');pushUndo();s.frames.splice(ST.fr,1);ST.fr=Math.max(0,ST.fr-1);refreshAll()};
+function moveFr(d){const s=SC(),k=ST.fr,j=k+d;if(j<0||j>=s.frames.length)return;pushUndo();[s.frames[k],s.frames[j]]=[s.frames[j],s.frames[k]];ST.fr=j;refreshAll()}
+$('#bFrL').onclick=()=>moveFr(-1);$('#bFrR').onclick=()=>moveFr(1);
+$('#bPlay').onclick=()=>ST.playing?stop():play();
+$('#cLoop').onchange=e=>{pushUndo();SC().loop=e.target.checked;changed('panels')};
+for(const id of['#cDim','#cOnion','#cSnap','#snapS','#snapX','#snapY'])$(id).addEventListener('input',draw);
+function zmove(d){const it=SEL();if(!it)return;const s=SC();pushUndo();for(const f of(ALL()?s.frames:[FR()])){const a=f.items,i=a.findIndex(x=>x.id===it.id),j=i+d;if(i<0||j<0||j>=a.length)continue;[a[i],a[j]]=[a[j],a[i]]}changed(false)}
+$('#bUp').onclick=()=>zmove(1);$('#bDown').onclick=()=>zmove(-1);
+function dupSel(){const it=SEL();if(!it)return;pushUndo();const n=clone(it);n.id=uid();translate(n,4,4);addItem(n);changed('panels')}
+function delSel(){const it=SEL();if(!it)return;pushUndo();for(const f of(ALL()?SC().frames:[FR()]))f.items=f.items.filter(x=>x.id!==it.id);ST.sel=null;changed('panels')}
+$('#bDup').onclick=dupSel;$('#bDel').onclick=delSel;
+$('#bUndo').onclick=doUndo;$('#bRedo').onclick=doRedo;
+$('#bNew').onclick=()=>{pushUndo();stop();P=blankProject();ST.scr=P.screens[0].id;ST.fr=0;ST.sel=null;refreshAll();msg('New empty project. Undo restores the previous one.')};
+$('#bSample').onclick=()=>{pushUndo();stop();P=sampleProject();ST.scr=P.screens[0].id;ST.fr=0;ST.sel=null;refreshAll();msg('Battleship sample loaded. Undo restores your previous project.')};
+$('#tC').onclick=()=>{codeTab='c';$('#tC').classList.add('on');$('#tH').classList.remove('on');$('#code').textContent=lastCode.c};
+$('#tH').onclick=()=>{codeTab='h';$('#tH').classList.add('on');$('#tC').classList.remove('on');$('#code').textContent=lastCode.h};
+async function copyText(t,what){try{await navigator.clipboard.writeText(t);msg(`Copied ${what}.`)}catch(e){const r=document.createRange();r.selectNodeContents($('#code'));const s=getSelection();s.removeAllRanges();s.addRange(r);msg('Clipboard blocked: the code is selected, press Ctrl+C.')}}
+function download(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);msg(`Downloading ${name}. If nothing arrives, this viewer blocks downloads: use Copy.`)}catch(e){msg('Downloads are blocked here: use Copy.')}}
+$('#bCopy').onclick=()=>copyText(lastCode[codeTab],codeTab==='c'?'screensGen.c':'screensGen.h');
+$('#bDl').onclick=()=>download(codeTab==='c'?'screensGen.c':'screensGen.h',lastCode[codeTab],'text/x-c');
+$('#bJson').onclick=()=>{$('#jTxt').value=JSON.stringify(P);$('#jsonDlg').showModal()};
+$('#jClose').onclick=()=>$('#jsonDlg').close();
+$('#jCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#jTxt').value);msg('Project JSON copied.')}catch(e){$('#jTxt').select();msg('Clipboard blocked: text selected, press Ctrl+C.')}};
+$('#jDl').onclick=()=>download('battleship_screens.json',JSON.stringify(P,null,1),'application/json');
+function loadJson(t){try{const p=JSON.parse(t);if(!validProject(p))throw new Error('not a screen editor project');pushUndo();stop();P=p;ST.scr=P.screens[0].id;ST.fr=0;ST.sel=null;refreshAll();$('#jsonDlg').close();msg('Project loaded.')}catch(e){msg('Could not load: '+e.message)}}
+$('#jLoad').onclick=()=>loadJson($('#jTxt').value);
+$('#jFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(loadJson);e.target.value=''};
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown',e=>{
+ const tag=(e.target.tagName||'').toLowerCase();if(tag==='input'||tag==='textarea'||tag==='select')return;
+ if($('#sprDlg').open){sprKey(e);return}if($('#jsonDlg').open)return;
+ const k=e.key,ctrl=e.ctrlKey||e.metaKey;
+ if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo();return}
+ if(ctrl&&k.toLowerCase()==='y'){e.preventDefault();doRedo();return}
+ if(ctrl&&k.toLowerCase()==='d'){e.preventDefault();dupSel();return}
+ if(ctrl)return;
+ if(k==='?'){openHelp(0);return}
+ if(k==='Escape'&&$('#help').open){closeHelp();return}
+ const map={p:'pixel',v:'select',r:'rect',u:'rrect',l:'line',c:'circle',a:'tri',t:'text',g:'grid',s:'sprite'};
+ if(map[k.toLowerCase()]){ST.tool=map[k.toLowerCase()];renderTools();return}
+ if(k==='f'||k==='F'){$('#bFill').click();return}
+ if(k==='Delete'||k==='Backspace'){e.preventDefault();delSel();return}
+ if(k===' '){e.preventDefault();ST.playing?stop():play();return}
+ if(k===','||k==='.'){stop();const n=ST.fr+(k===','?-1:1);if(n>=0&&n<SC().frames.length){ST.fr=n;refreshAll()}return}
+ if(k===']'){zmove(1);return}if(k==='['){zmove(-1);return}
+ if(k==='Escape'){ST.sel=null;renderProps();renderLayers();draw();return}
+ const ar={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[k];
+ if(ar&&SEL()){e.preventDefault();const st=e.shiftKey?(snapOn()?Math.max(1,+$('#snapS').value|0):10):1;pushUndo();for(const c of copies(ST.sel))translate(c,ar[0]*st,ar[1]*st);changed(false);syncPropValues()}});
+
+/* ---------- sprite editor ---------- */
+const SE={id:null,f:0,tool:'pen',ci:1,timer:0};
+const sc2=$('#sc'),sg=sc2.getContext('2d');
+const SP=()=>sprById(SE.id);
+function seZoom(sp){return Math.max(2,Math.min(28,Math.floor(Math.min(560/sp.w,340/sp.h))))}
+function openSprite(id){if(!sprById(id))return;SE.id=id;SE.f=0;ST.spr=id;$('#sprDlg').showModal();seAll()}
+function seAll(){const sp=SP();$('#sName').value=sp.name;$('#sW').value=sp.w;$('#sH').value=sp.h;
+ $('#sTools').innerHTML=[['pen','Pencil'],['erase','Eraser'],['fill','Fill'],['pick','Pick colour']].map(([k,n])=>`<button data-t="${k}" class="${SE.tool===k?'on':''}">${n}</button>`).join('');
+ $('#sPal').innerHTML=P.palette.map((c,i)=>`<button class="${i===SE.ci?'on':''} ${i===0?'trans':''}" style="background:${hexOf(c)}" data-i="${i}" title="${i===0?'0: transparent':i+': '+cName(c)}"></button>`).join('');
+ $('#sPalIn').value=hexOf(P.palette[SE.ci]);$('#sPalIn').disabled=SE.ci===0;$('#sPalTxt').textContent=SE.ci===0?'slot 0 = transparent':`slot ${SE.ci}: ${cName(P.palette[SE.ci])}`;
+ const L=$('#sFrames');L.innerHTML='';sp.frames.forEach((_,f)=>{const d=document.createElement('div');d.className='fr'+(f===SE.f?' sel':'');d.style.width='auto';d.append(sprThumb(sp,f,2));d.insertAdjacentHTML('beforeend',`<div class="meta"><b>${f}</b></div>`);d.onclick=()=>{SE.f=f;seAll()};L.append(d)});
+ seDraw();sePrev()}
+function seDraw(){const sp=SP(),z=seZoom(sp);sc2.width=sp.w*z;sc2.height=sp.h*z;const px=sp.frames[SE.f];
+ for(let y=0;y<sp.h;y++)for(let x=0;x<sp.w;x++){const i=px[y*sp.w+x];if(i){sg.fillStyle=hexOf(P.palette[i])}else sg.fillStyle=((x+y)&1)?'#2a2f35':'#1f2328';sg.fillRect(x*z,y*z,z,z)}
+ if($('#sOnion').checked&&SE.f>0){const pv=sp.frames[SE.f-1];sg.globalAlpha=.3;for(let y=0;y<sp.h;y++)for(let x=0;x<sp.w;x++){const i=pv[y*sp.w+x];if(i&&!px[y*sp.w+x]){sg.fillStyle=hexOf(P.palette[i]);sg.fillRect(x*z,y*z,z,z)}}sg.globalAlpha=1}
+ if(z>=6){sg.strokeStyle='rgba(255,255,255,.08)';sg.beginPath();for(let x=0;x<=sp.w;x++){sg.moveTo(x*z+.5,0);sg.lineTo(x*z+.5,sp.h*z)}for(let y=0;y<=sp.h;y++){sg.moveTo(0,y*z+.5);sg.lineTo(sp.w*z,y*z+.5)}sg.stroke()}}
+function sePrev(){clearInterval(SE.timer);const sp=SP(),c=$('#sPrev'),s=Math.max(1,Math.min(4,Math.floor(120/Math.max(sp.w,sp.h))));c.width=sp.w;c.height=sp.h;c.style.width=sp.w*s*2+'px';c.style.height=sp.h*s*2+'px';let f=0;
+ const show=()=>{const g=c.getContext('2d');g.clearRect(0,0,sp.w,sp.h);g.drawImage(sprThumb(sp,f%sp.frames.length,1),0,0);f++};show();if(sp.frames.length>1)SE.timer=setInterval(show,140)}
+let sDrag=null;
+function sPt(e){const sp=SP(),r=sc2.getBoundingClientRect();return{x:Math.floor((e.clientX-r.left)/r.width*sp.w),y:Math.floor((e.clientY-r.top)/r.height*sp.h)}}
+function sSet(x,y,i){const sp=SP();if(x<0||y<0||x>=sp.w||y>=sp.h)return;sp.frames[SE.f][y*sp.w+x]=i}
+function sFlood(x,y,i){const sp=SP(),px=sp.frames[SE.f],t=px[y*sp.w+x];if(t===i)return;const st=[[x,y]];while(st.length){const[a,b]=st.pop();if(a<0||b<0||a>=sp.w||b>=sp.h||px[b*sp.w+a]!==t)continue;px[b*sp.w+a]=i;st.push([a+1,b],[a-1,b],[a,b+1],[a,b-1])}}
+sc2.addEventListener('contextmenu',e=>e.preventDefault());
+sc2.addEventListener('pointerdown',e=>{const p=sPt(e),sp=SP();if(p.x<0||p.y<0||p.x>=sp.w||p.y>=sp.h)return;sc2.setPointerCapture(e.pointerId);
+ const erase=e.button===2||SE.tool==='erase';
+ if(SE.tool==='pick'&&!erase){SE.ci=sp.frames[SE.f][p.y*sp.w+p.x];SE.tool='pen';seAll();return}
+ pushUndo();if(SE.tool==='fill'&&!erase){sFlood(p.x,p.y,SE.ci);seDraw();return}
+ sDrag={i:erase?0:SE.ci,last:p};sSet(p.x,p.y,sDrag.i);seDraw()});
+sc2.addEventListener('pointermove',e=>{if(!sDrag)return;const p=sPt(e);let{x:x0,y:y0}=sDrag.last;const dx=Math.abs(p.x-x0),dy=-Math.abs(p.y-y0),sx=x0<p.x?1:-1,sy=y0<p.y?1:-1;let er=dx+dy;
+ for(;;){sSet(x0,y0,sDrag.i);if(x0===p.x&&y0===p.y)break;const e2=2*er;if(e2>=dy){er+=dy;x0+=sx}if(e2<=dx){er+=dx;y0+=sy}}sDrag.last=p;seDraw()});
+sc2.addEventListener('pointerup',()=>{if(!sDrag)return;sDrag=null;seAll();sprChanged()});
+function sprChanged(){renderSprites();draw();renderFrames();showStats();renderCode();save()}
+$('#sTools').addEventListener('click',e=>{const b=e.target.closest('button');if(b){SE.tool=b.dataset.t;seAll()}});
+$('#sPal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;SE.ci=+b.dataset.i;if(SE.tool==='erase'||SE.tool==='pick')SE.tool='pen';seAll()});
+$('#sPalIn').addEventListener('focus',()=>pushUndo());
+$('#sPalIn').addEventListener('input',e=>{if(SE.ci===0)return;P.palette[SE.ci]=fromHex(e.target.value);$('#sPalTxt').textContent=`slot ${SE.ci}: ${cName(P.palette[SE.ci])}`;seDraw();sePrev();renderColor();sprChanged()});
+$('#sPalIn').addEventListener('change',()=>seAll());
+$('#sName').addEventListener('focus',()=>pushUndo());
+$('#sName').addEventListener('input',e=>{SP().name=e.target.value||'Sprite';sprChanged()});
+function seResize(){const sp=SP(),w=Math.max(1,Math.min(64,+$('#sW').value|0)),h=Math.max(1,Math.min(64,+$('#sH').value|0));if(w===sp.w&&h===sp.h)return;pushUndo();
+ sp.frames=sp.frames.map(px=>{const n=new Array(w*h).fill(0);for(let y=0;y<Math.min(h,sp.h);y++)for(let x=0;x<Math.min(w,sp.w);x++)n[y*w+x]=px[y*sp.w+x];return n});sp.w=w;sp.h=h;seAll();sprChanged()}
+$('#sW').addEventListener('change',seResize);$('#sH').addEventListener('change',seResize);
+function seXform(fn){pushUndo();const sp=SP(),px=sp.frames[SE.f],n=new Array(px.length);for(let y=0;y<sp.h;y++)for(let x=0;x<sp.w;x++){const[a,b]=fn(x,y,sp.w,sp.h);n[y*sp.w+x]=px[b*sp.w+a]}sp.frames[SE.f]=n;seAll();sprChanged()}
+const md=(a,n)=>((a%n)+n)%n;
+$('#sFH').onclick=()=>seXform((x,y,w)=>[w-1-x,y]);$('#sFV').onclick=()=>seXform((x,y,w,h)=>[x,h-1-y]);
+$('#sSL').onclick=()=>seXform((x,y,w)=>[md(x+1,w),y]);$('#sSR').onclick=()=>seXform((x,y,w)=>[md(x-1,w),y]);
+$('#sSU').onclick=()=>seXform((x,y,w,h)=>[x,md(y+1,h)]);$('#sSD').onclick=()=>seXform((x,y,w,h)=>[x,md(y-1,h)]);
+$('#sClr').onclick=()=>{pushUndo();SP().frames[SE.f].fill(0);seAll();sprChanged()};
+$('#sAddF').onclick=()=>{pushUndo();const sp=SP();sp.frames.splice(SE.f+1,0,sp.frames[SE.f].slice());SE.f++;seAll();sprChanged()};
+$('#sDelF').onclick=()=>{const sp=SP();if(sp.frames.length<2)return msg('A sprite needs at least one frame.');pushUndo();sp.frames.splice(SE.f,1);SE.f=Math.max(0,SE.f-1);
+ for(const s of P.screens)for(const f of s.frames)for(const it of f.items)if(it.spr===sp.id&&it.f>=sp.frames.length)it.f=sp.frames.length-1;seAll();sprChanged()};
+$('#sOnion').onchange=seDraw;
+$('#sClose').onclick=()=>$('#sprDlg').close();
+$('#sprDlg').addEventListener('close',()=>{clearInterval(SE.timer);refreshAll()});
+function sprKey(e){const ctrl=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(ctrl&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo();if(SP())seAll();else $('#sprDlg').close()}else if(ctrl&&k==='y'){e.preventDefault();doRedo();if(SP())seAll()}
+ else if(!ctrl&&({b:'pen',p:'pen',e:'erase',f:'fill',i:'pick'})[k]){SE.tool=({b:'pen',p:'pen',e:'erase',f:'fill',i:'pick'})[k];seAll()}}
+$('#bAddSpr').onclick=()=>{pushUndo();const s=blankSprite('Sprite '+(P.sprites.length+1),16,8);P.sprites.push(s);ST.spr=s.id;refreshAll();openSprite(s.id)};
+$('#bEditSpr').onclick=()=>{if(!sprById(ST.spr))return msg('Pick a sprite in the list first.');openSprite(ST.spr)};
+$('#bDelSpr').onclick=()=>{const sp=sprById(ST.spr);if(!sp)return msg('Pick a sprite in the list first.');
+ const n=P.screens.reduce((a,s)=>a+s.frames.reduce((b,f)=>b+f.items.filter(i=>i.spr===sp.id).length,0),0);
+ if(n)return msg(`${sp.name} is placed ${n} time${n>1?'s':''}. Delete those items first.`);pushUndo();P.sprites=P.sprites.filter(s=>s!==sp);ST.spr=null;refreshAll()};
+
+/* ---------- quick tutorial ---------- */
+const HELP=[
+ ['Welcome','.bezel','<p>The big black panel is the 160 × 128 TFT, drawn pixel for pixel as the ST7735 will show it.</p><p>The sample is a small Battleship game: a title screen, a board with ships, and hit and miss animations. Your work saves in this browser automatically.</p>'],
+ ['1. Draw','#tools','<p>Pick a tool, then drag on the display. The hint under the tools says how each one works. <b>Pixel</b> (<kbd>P</kbd>) paints one pixel at a time.</p><p><b>Select</b> (<kbd>V</kbd>) moves items. The <b>Selected item</b> panel on the right sets exact positions, colour and repeats. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</p>'],
+ ['2. Screens and overlays','#blkScr','<p>A <b>screen</b> fills the whole display, like the title or the board.</p><p>An <b>overlay</b> plays on top of another screen at any position, like an explosion on one cell. The pink cross is its anchor: your code says where on the board the anchor goes.</p><p>The dimmed picture under an overlay is the other screen, shown for reference. To change it, edit that screen.</p>'],
+ ['3. Sprites','#blkSpr','<p><b>+ Sprite</b> opens the pixel editor. Left click paints, right click erases. Palette slot 0 is see-through.</p><p>To place a sprite, click it in this list, then click the display. <kbd>Shift</kbd>+click places it vertical.</p>'],
+ ['4. Frames and timing','#frameBox','<p><b>+ Frame</b> copies the current frame. Change only what should move, such as the ship position or the explosion frame.</p><p>The box under each frame is how long it stays up, in ms. The ghost of the previous frame helps you line things up.</p>'],
+ ['5. Preview','#playRow','<p><b>Play</b> runs the animation. Tick <b>Preview as the board draws it</b> to see exactly what the TFT will show, erases and all.</p><p>The grey line under the frames shows what each frame costs on the real SPI bus.</p>'],
+ ['6. Export the C code','#codeSec','<p>Copy <b>screensGen.c</b> and <b>screensGen.h</b> into <span class="mono">Core/Src</span> and <span class="mono">Core/Inc</span>, and add the .c file to CMakeLists.txt.</p><p>Call <span class="mono">screenAnimStart()</span> once, then <span class="mono">screenAnimTick()</span> every game step. Press <kbd>?</kbd> any time to see this tour again.</p>']];
+let hStep=0;
+function showHelp(){document.querySelectorAll('.spot').forEach(e=>e.classList.remove('spot'));const[t,sel,body]=HELP[hStep];$('#hTitle').textContent=t;$('#hBody').innerHTML=body;
+ $('#hDots').innerHTML=HELP.map((_,i)=>`<i class="${i===hStep?'on':''}"></i>`).join('');$('#hPrev').disabled=hStep===0;$('#hNext').textContent=hStep===HELP.length-1?'Done':'Next';
+ const el=$(sel);if(el){el.classList.add('spot');el.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}}
+function openHelp(i){hStep=i||0;if(!$('#help').open)$('#help').show();showHelp()}
+function closeHelp(){$('#help').close()}
+$('#help').addEventListener('close',()=>{document.querySelectorAll('.spot').forEach(e=>e.classList.remove('spot'));try{localStorage.setItem('bsScreenEditor.helpSeen','1')}catch(e){}});
+$('#bHelp').onclick=()=>$('#help').open?closeHelp():openHelp(0);
+$('#hX').onclick=closeHelp;$('#hPrev').onclick=()=>{if(hStep>0){hStep--;showHelp()}};
+$('#hNext').onclick=()=>{if(hStep<HELP.length-1){hStep++;showHelp()}else closeHelp()};
+
+/* ---------- start ---------- */
+try{const s=localStorage.getItem('bsScreenEditor.v1');const p=s&&JSON.parse(s);P=validProject(p)?p:sampleProject()}catch(e){P=sampleProject()}
+if(location.hash==='#selftest'){P=sampleProject();const t=$('#selftest');t.hidden=false;t.textContent=selfTest()}
+ST.scr=P.screens[0].id;
+refreshAll();
+let seen=false;try{seen=!!localStorage.getItem('bsScreenEditor.helpSeen')}catch(e){}
+if(!seen&&location.hash!=='#selftest')openHelp(0);
+}
+</script>
+</body>
+</html>
