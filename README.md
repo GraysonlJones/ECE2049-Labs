@@ -1,6 +1,6 @@
 The files and branches contained within this repository are Labs that were completed for the ECE 2049 (Embedded Systems) course at WPI during B term of 2026. This work was done on a [STM32 Nucleo-64 development board with STM32H533RE MCU] (https://www.st.com/en/evaluation-tools/nucleo-h533re.html) and an Adafruit screen (more info below).
 
-#Projects
+# Projects
 
 Each Game has its own branch.
 
