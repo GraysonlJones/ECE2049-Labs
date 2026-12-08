@@ -5,7 +5,9 @@ The files and branches contained within this repository are Labs that were compl
 Each Game has its own branch.
 
 SimonSays - Its Simon Says but on an STM32 and controlled by external buttons, theoretically the game should run forever or until you get 30 points (i cant remember).
+
 GT_HERO - A really bad rhythm game that utilizes external inputs to control the game, it only plays the first 30 notes of the doom theme, so have fun ig.
+
 Battleship - Its Battleship, but on TWO STM32's! Two dev boards run the same program and communicate with each other over Uart to play battle ship featuring custom-ish Art work.
 
 Writeups and Wiring Diagrams are floating around somewhere in the ether of file management and may be added at some point.
