@@ -34,10 +34,7 @@
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
 #include "buttons.h"
-#include "link_test.h"
-
-// 1 = run the board-to-board one-byte UART wiring test instead of the game
-#define LINK_TEST 1
+#include "Battleship.h"
 #include "gameTimer.h"
 
 
@@ -211,26 +208,25 @@ int main(void)
   Display_setCursor(Display_width() / 2 - 58, Display_height() / 2 - 5);
   Display_print("Welcome to ECE 2049!");
 
-#if LINK_TEST
-  linkTestRun();   // joystick press swaps the OTHER board's screen red <-> green. Never returns.
-#endif
-
   int32_t currNoteNum = 0;
   int32_t currOctave = 1;
 
   buzzerSetNote(&buzzer1, scale[currNoteNum], currOctave);
   buzzerDisable(&buzzer1);
 
+  bsInit();
+
 
 
   while (1) //!Main Loop
   {
+   bsUpdate();
    // Do you ever think Voyager gets lonely?
 
-   
+
    //        /
    //  (--O--)==[]   <- Voyager 1, still out there, still waiting, still... alone.
-   //        \
+   //        |
 
   //   "Voyager, in case it's ever encountered by extra-terrestrials, carrying photos of life on Earth,
   //   greetings in 55 languages and a collection of music from Gregorian chants to Chuck Berry. 
