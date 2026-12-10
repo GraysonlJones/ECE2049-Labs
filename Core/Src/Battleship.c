@@ -1,9 +1,12 @@
-#include "battleships.h"
+#include "Battleship.h"
+#include "screensGen.h"
 #include <stdlib.h>
 #include "gameTimer.h"
 #include "buttons.h"
 #include "Adafruit_ST77xx_Macros.h"
 #include "Adafruit_ST7735_API.h"
+#include "Adafruit_TFTShield18_API.h"
+#include "Adafruit_TFTShield18_Macros.h"
 
 /*
   Two-board Battleships. Both boards run this same file and talk over UART.
@@ -100,18 +103,19 @@ enum { EMPTY = 0, SHIP, HIT, MISS };               // what's in a grid square
 
 static uint8_t myGrid[GRID_SIZE][GRID_SIZE];       // my ships + where they shot me
 static uint8_t shotGrid[GRID_SIZE][GRID_SIZE];     // where I shot them (never has SHIP)
+static uint8_t shipIdGrid[GRID_SIZE][GRID_SIZE];   // which of my ships is on a square: 0 = none, 1-5 = shipNum + 1
 
-static const uint8_t shipLength[NUM_SHIPS] = {4, 3, 3, 2};   // placed in this order
+static const uint8_t shipLength[NUM_SHIPS] = {5, 4, 3, 3, 2};   // placed in this order: carrier, battleship, cruiser, cruiser, destroyer
 
 static gameState state;
 
 // START: who goes first
-static bool   iPressedStart, theyPressedStart;     // both players have to press start
+static bool   iPressedStart, theyPressedStart;     // both players have to press the joystick
 static int8_t myRoll, theirRoll;                   // 0-3, -1 = not rolled yet
 static bool   iGoFirst;
 
 // SETUP
-static uint8_t shipNum;                            // ship being placed: 0-3 = length 4, 3, 3, 2
+static uint8_t shipNum;                            // ship being placed: 0-5 = length 5, 4, 3, 3, 2
 static bool    shipHorizontal;                     // true = goes right, false = goes down
 
 // cursor from the pots (prev = where it was last loop, so the screen only updates when it moves)
@@ -124,6 +128,7 @@ static uint32_t turnStartMs;                       // gameTicks when YOUR_TURN s
 static uint32_t lastSecondsShown;                  // countdown number on screen
 static uint8_t  lastShotRow, lastShotCol;          // square of the last shot (mine or theirs)
 static bool     lastShotHit;
+static bool     lastShotSunk;                      // that hit sank a ship (plays the sink animation)
 static bool     waitingForReply;                   // I fired, waiting for hit / miss
 static bool     iWon;
 
@@ -131,6 +136,7 @@ static bool     iWon;
 static bool     showingResult;
 static uint32_t resultStartMs;
 static bool     myTurnAfterResult;                 // true: I was shot at, my turn is next
+static screenAnim_t resultAnim;                    // explosion / splash / sink over the shot square
 
 // average time to lock a shot
 static uint32_t totalLockMs, shotCount;
@@ -192,7 +198,7 @@ static uint16_t readPot(uint32_t channel)          // ADC_CHANNEL_0 = PA0, ADC_C
     return (uint16_t)HAL_ADC_GetValue(&hadc1);
 }
 
-static void readCursor(void)                       // 0-4095 -> square 0-11
+static void readCursor(void)                       // 0-4095 -> square 0-9
 {
     cursorCol = (uint8_t)((uint32_t)readPot(ADC_CHANNEL_0) * GRID_SIZE / 4096);   // x pot, PA0 (A0)
     cursorRow = (uint8_t)((uint32_t)readPot(ADC_CHANNEL_1) * GRID_SIZE / 4096);   // y pot, PA1 (A1)
@@ -203,15 +209,21 @@ static void readCursor(void)                       // 0-4095 -> square 0-11
 /*  drawing ships: each ship square is its own white cube                     */
 /* ========================================================================== */
 
-#define SQUARE_PX  9                               // each grid square is 9 x 9 pixels
-#define GRID_X     2                               // top left corner of the grid on the screen
-#define GRID_Y     10
+// Must match the "Board grid" in the screen editor: 10 x 10 cells of 11 px, top left at (9, 17).
+// Grid lines are at GRID_X + 11 * k, so the inside of a cell is 10 x 10 px.
+#define SQUARE_PX  11                              // grid line to grid line
+#define GRID_X     9                               // top left grid line on the screen
+#define GRID_Y     17
+#define GRID_COLOR 0x3B76                           // "Board grid" colour in the editor
+
+// top left pixel inside a cell: pass these as x, y to screenExplosion / screenSplash overlays
+#define CELL_X(col)  (GRID_X + (col) * SQUARE_PX + 1)
+#define CELL_Y(row)  (GRID_Y + (row) * SQUARE_PX + 1)
 
 static void drawGridSquare(uint8_t row, uint8_t col, uint16_t color)
 {
-    // 1 pixel gap on every side, so the squares of a ship look like separate cubes
-    Display_fillRect(GRID_X + col * SQUARE_PX + 1, GRID_Y + row * SQUARE_PX + 1,
-                     SQUARE_PX - 2, SQUARE_PX - 2, color);
+    // 8 x 8 cube centred in the 10 x 10 cell, so the squares of a ship look like separate cubes
+    Display_fillRect(CELL_X(col) + 1, CELL_Y(row) + 1, SQUARE_PX - 3, SQUARE_PX - 3, color);
 }
 
 static void drawShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
@@ -220,6 +232,22 @@ static void drawShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
         if (horizontal) drawGridSquare(row, col + i, ST77XX_WHITE);
         else            drawGridSquare(row + i, col, ST77XX_WHITE);
     }
+}
+
+
+// True once per joystick press (not while held). Reads the TFT shield over I2C every 20 ms.
+static bool joystickPressed(void)
+{
+    static uint32_t lastReadMs = 0;
+    static bool wasDown = false;
+
+    if (gameTicks - lastReadMs < 20) return false;
+    lastReadMs = gameTicks;
+
+    bool down = !(TFTShield18_readButtons() & TFTSHIELD_BUTTON_IN);   // active low
+    bool justPressed = down && !wasDown;
+    wasDown = down;
+    return justPressed;
 }
 
 
@@ -239,12 +267,22 @@ static bool shipFits(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
     return true;
 }
 
-static void placeShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
+static void placeShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal, uint8_t id)
 {
     for (uint8_t i = 0; i < length; i++) {
-        if (horizontal) myGrid[row][col + i] = SHIP;
-        else            myGrid[row + i][col] = SHIP;
+        uint8_t r = horizontal ? row     : row + i;
+        uint8_t c = horizontal ? col + i : col;
+        myGrid[r][c]     = SHIP;
+        shipIdGrid[r][c] = id;
     }
+}
+
+static bool shipSunk(uint8_t id)                   // every square of ship id has been hit?
+{
+    for (int row = 0; row < GRID_SIZE; row++)
+        for (int col = 0; col < GRID_SIZE; col++)
+            if (shipIdGrid[row][col] == id && myGrid[row][col] == SHIP) return false;
+    return true;
 }
 
 static bool shipsLeft(void)                        // any ship square not hit yet?
@@ -263,10 +301,22 @@ static void startResult(bool myTurnNext)
     myTurnAfterResult = myTurnNext;
 
     if (useAnimations) {
-        // TODO: animations
+        // all three finish inside FLASH_MS (sink 1.7 s, splash 1.6 s, explosion 1.1 s)
+        const screenAnimDef_t *anim = lastShotSunk ? &screenSinkAnim
+                                    : lastShotHit  ? &screenExplosionAnim
+                                    :                &screenSplashAnim;
+        screenAnimStart(&resultAnim, anim, CELL_X(lastShotCol), CELL_Y(lastShotRow));
     } else {
         // TODO: draw lastShotRow, lastShotCol red if lastShotHit, yellow if not
     }
+}
+
+// the sink sprite is 16 px wide, 3 px past each side of the cell, and its erases paint water
+// over the grid lines on both sides of the cell: put them back
+static void redrawSinkGridLines(uint8_t row, uint8_t col)
+{
+    Display_drawFastVLine(CELL_X(col) - 1,         CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
+    Display_drawFastVLine(CELL_X(col) + SQUARE_PX - 1, CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
 }
 
 static void roll(void)                             // my roll for who goes first, sent to the other board
@@ -289,7 +339,7 @@ static void enterState(gameState next)
     case START:
         for (int row = 0; row < GRID_SIZE; row++)
             for (int col = 0; col < GRID_SIZE; col++)
-                myGrid[row][col] = shotGrid[row][col] = EMPTY;
+                myGrid[row][col] = shotGrid[row][col] = shipIdGrid[row][col] = EMPTY;
         iPressedStart = false;                     // theyPressedStart is cleared at END_GAME, so an early press isn't lost
         myRoll = theirRoll = -1;
         totalLockMs = shotCount = 0;
@@ -297,12 +347,12 @@ static void enterState(gameState next)
         if (useAnimations) {
             // TODO: animations
         } else {
-            // TODO: title screen, "Press lock to start"
+            // TODO: title screen, "Press the joystick"
         }
         break;
 
     case SETUP:
-        shipNum = 0;                               // first ship is the 4 long one
+        shipNum = 0;                               // first ship is the 5 long carrier
         shipHorizontal = true;
         prevCursorRow = prevCursorCol = 255;       // forces the first preview to be drawn
         if (useAnimations) {
@@ -370,16 +420,19 @@ static void handleMessage(uint8_t type, uint8_t row, uint8_t col)
         if (state != OPPONENT_TURN || waitingForReply) break;
         lastShotRow = row;
         lastShotCol = col;
-        lastShotHit = (myGrid[row][col] == SHIP || myGrid[row][col] == HIT);   // an old hit counts as a hit again
+        lastShotHit  = (myGrid[row][col] == SHIP || myGrid[row][col] == HIT);   // an old hit counts as a hit again
+        lastShotSunk = false;
         if (lastShotHit) {
+            bool newHit = (myGrid[row][col] == SHIP);
             myGrid[row][col] = HIT;
+            lastShotSunk = newHit && shipSunk(shipIdGrid[row][col]);   // only the hit that finishes a ship sinks it
             if (!shipsLeft()) {                    // that was my last ship
                 linkSend(MSG_LOST, 0, 0);
                 iWon = false;
                 enterState(END_GAME);
                 break;
             }
-            linkSend(MSG_HIT, row, col);
+            linkSend(lastShotSunk ? MSG_SUNK : MSG_HIT, row, col);
         } else {
             myGrid[row][col] = MISS;
             linkSend(MSG_MISS, row, col);
@@ -388,10 +441,12 @@ static void handleMessage(uint8_t type, uint8_t row, uint8_t col)
         break;
 
     case MSG_HIT:                                  // answer to my shot
+    case MSG_SUNK:
     case MSG_MISS:
         if (state != OPPONENT_TURN || !waitingForReply) break;
         waitingForReply = false;
-        lastShotHit = (type == MSG_HIT);
+        lastShotHit  = (type != MSG_MISS);
+        lastShotSunk = (type == MSG_SUNK);
         shotGrid[lastShotRow][lastShotCol] = lastShotHit ? HIT : MISS;
         startResult(false);                        // show it on my shot grid, then wait for their shot
         break;
@@ -422,7 +477,8 @@ void bsInit(void)
 void bsUpdate(void)
 {
     uint8_t newPresses = buttonsUpdate();
-    bool lockPressed   = newPresses & btnBlue;     // blue button, PB12 (CN10 pin 16): start / lock a ship / lock a shot
+    bool lockPressed   = newPresses & btnBlue;     // blue button, PB12 (CN10 pin 16): lock a ship / lock a shot / replay
+    bool startPressed  = (state == START) && joystickPressed();   // joystick in: start (only read in START, it's an I2C read)
     bool rotatePressed = newPresses & btnYellow;   // yellow button, PC3 (CN7 pin 37): flip the ship in SETUP
 
     // handle one message per loop, oldest first (some have to wait, see canHandle)
@@ -433,7 +489,7 @@ void bsUpdate(void)
 
     switch (state) {
     case START:
-        if (lockPressed && !iPressedStart) {
+        if (startPressed && !iPressedStart) {
             iPressedStart = true;
             srand(gameTicks);                      // time of the press = a different seed on each board
             linkSend(MSG_PRESSED, 0, 0);
@@ -467,15 +523,15 @@ void bsUpdate(void)
         }
 
         if (lockPressed && shipFits(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal)) {
-            placeShip(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal);
+            placeShip(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal, shipNum + 1);
             drawShip(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal);
             if (useAnimations) {
                 // TODO: animations
             }
-            shipNum++;                             // next ship: 4 -> 3 -> 3 -> 2
+            shipNum++;                             // next ship: 5 -> 4 -> 3 -> 3 -> 2
             prevCursorRow = prevCursorCol = 255;   // draw the next preview right away
 
-            if (shipNum == NUM_SHIPS) {            // all 4 placed
+            if (shipNum == NUM_SHIPS) {            // all 5 placed
                 waitingForReply = false;
                 enterState(iGoFirst ? YOUR_TURN : OPPONENT_TURN);
             }
@@ -532,11 +588,15 @@ void bsUpdate(void)
         if (!showingResult) break;
 
         if (useAnimations) {
-            // TODO: animations (runs every loop during the 2 s, e.g. flash the hit / miss)
+            screenAnimTick(&resultAnim);           // explosion / splash / sink, at most one frame a call
         }
 
         if (gameTicks - resultStartMs >= FLASH_MS) {   // 2 s result is over
             showingResult = false;
+            if (useAnimations) {
+                screenAnimStop(&resultAnim);
+                if (lastShotSunk) redrawSinkGridLines(lastShotRow, lastShotCol);
+            }
             if (myTurnAfterResult) {
                 enterState(YOUR_TURN);             // I was shot at: now I shoot
             } else if (useAnimations) {            // I shot: now wait for theirs

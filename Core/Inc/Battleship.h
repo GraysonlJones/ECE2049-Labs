@@ -9,17 +9,17 @@
   Two-board Battleships. Both boards run the exact same code.
 */
 
-#define GRID_SIZE    12        // 12 x 12 board
-#define NUM_SHIPS    4         // lengths 4, 3, 3, 2
+#define GRID_SIZE    10        // 10 x 10 board (matches the 11 px grid in screensGen)
+#define NUM_SHIPS    5         // lengths 5, 4, 3, 3, 2
 #define TURN_MS      8000      // 8 s to lock a shot
 #define FLASH_MS     2000      // hit / miss result shows for 2 s
 
 /*
   gameState: the cases in bsUpdate()
   ---------------------------------
-  START          - both players press lock, then each board rolls 0-3.
+  START          - both players press the joystick, then each board rolls 0-3.
                    Higher roll goes first, a tie rolls again.
-  SETUP          - place your 4 ships with the pots, lock each one
+  SETUP          - place your 5 ships with the pots, lock each one
   YOUR_TURN      - aim with the pots, lock a shot before the 8 s runs out
   OPPONENT_TURN  - see if your shot hit (2 s flash), then wait for their shot.
                    When it comes: check your grid, answer, and check if you
@@ -44,6 +44,7 @@ typedef enum {
     MSG_SHOT    = 'S',    // I fired at row, col
     MSG_HIT     = 'H',    // your shot hit
     MSG_MISS    = 'M',    // your shot missed
+    MSG_SUNK    = 'K',    // your shot hit and sank a ship (not the last one, that's MSG_LOST)
     MSG_TIMEOUT = 'T',    // I ran out of time, your turn
     MSG_LOST    = 'L'     // your shot sank my last ship, you win
 } msgType;

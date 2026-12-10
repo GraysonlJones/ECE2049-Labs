@@ -395,7 +395,7 @@ function compose(sc,fi,noBackdrop,depth=0){
 // rough SPI cost: 15 Mbit/s SPI2, 16 bits a pixel, ~8 us of window setup per call
 const estUs=(px,calls)=>px*16/15+calls*8;
 const TYPENAME={frect:'Filled rect',rect:'Rect',frrect:'Filled round rect',rrect:'Round rect',line:'Line',fcircle:'Filled circle',circle:'Circle',ftri:'Filled triangle',tri:'Triangle',text:'Text',grid:'Grid',sprite:'Sprite',pixels:'Pixels'};
-function label(it){if(it.name)return it.name;if(it.type==='text')return'"'+String(it.text).slice(0,14)+'"';if(it.type==='sprite'){const s=sprById(it.spr);return s?s.name:'Sprite'}return TYPENAME[it.type]}
+function label(it){if(it.name)return it.name;if(it.type==='text'){const t=String(it.text);return'"'+(t.length>40?t.slice(0,39)+'...':t)+'"'}if(it.type==='sprite'){const s=sprById(it.spr);return s?s.name:'Sprite'}return TYPENAME[it.type]}
 
 /* ---------- C code generation ---------- */
 function ident(s,fb){let t=String(s||'').replace(/[^A-Za-z0-9]+(.)?/g,(m,c)=>c?c.toUpperCase():'');if(!/^[A-Za-z]/.test(t))t=fb+t;return t}
@@ -693,7 +693,9 @@ function renderProps(){const it=SEL(),el=$('#props');if(!it){el.innerHTML=`<div 
  const r=rep(it);let h=`<div class="fld"><label for="p_name">Name (shown in comments)</label><input type="text" id="p_name" data-k="name" value="${esc(it.name||'')}" placeholder="${esc(TYPENAME[it.type])}"></div>`;
  if(it.type==='text')h+=`<div class="fld" style="margin-top:6px"><label for="p_text">Text</label><input type="text" id="p_text" data-k="text" value="${esc(it.text)}"></div><label class="chk"><input type="checkbox" data-k="center" ${it.center?'checked':''}> Centre horizontally</label>`;
  if(it.type==='sprite')h+=`<div class="fld" style="margin-top:6px"><label for="p_spr">Sprite</label><select id="p_spr" data-k="spr">${P.sprites.map(s=>`<option value="${s.id}" ${s.id===it.spr?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div><label class="chk"><input type="checkbox" data-k="vert" ${it.vert?'checked':''}> Vertical (drawn transposed)</label>`;
- h+=`<div class="grid3" style="margin-top:6px">${FIELDS[it.type].map(k=>fld(k,FLAB[k],it[k]??0)).join('')}</div>`;
+ const spN=it.type==='sprite'?((sprById(it.spr)||{frames:[0]}).frames.length):1;
+ h+=`<div class="grid3" style="margin-top:6px">${FIELDS[it.type].map(k=>fld(k,k==='f'?`Frame (0-${spN-1})`:FLAB[k],it[k]??0,'number',k==='f'?`min="0" max="${spN-1}"`:'')).join('')}</div>`;
+ if(it.type==='sprite'&&spN<2)h+=`<p class="hint" style="margin-top:6px">This sprite has only 1 frame. To animate it, double-click it in the Sprites list and press <b>+ Frame</b> in the sprite editor, then pick the frame here.</p>`;
  if(it.type==='pixels')h+=`<p class="hint" style="margin-top:8px">${Object.keys(it.d||{}).length} pixels. Paint with the Pixel tool (P); right-click erases. X and Y move the whole layer.</p>`;
  if(it.type!=='sprite'&&it.type!=='pixels')h+=`<div class="fld" style="margin-top:8px"><label>Colour</label><div class="colorrow"><input type="color" data-k="color" value="${hexOf(it.color)}" aria-label="Item colour"><span class="mono">${cName(it.color)}</span>${FILLPAIR[it.type]?`<label class="chk" style="margin-left:auto"><input type="checkbox" data-k="filled" ${it.type[0]==='f'?'checked':''}> Filled</label>`:''}</div></div>`;
  h+=`<h3 style="font-size:15px;margin:10px 0 4px">Repeat (exports as a for loop)</h3><div class="grid2">${fld('nx','Count across',r.nx,'number','min="1" max="40"')}${fld('dx','Step x',r.dx)}${fld('ny','Count down',r.ny,'number','min="1" max="40"')}${fld('dy','Step y',r.dy)}</div>`;
@@ -704,7 +706,8 @@ function renderProps(){const it=SEL(),el=$('#props');if(!it){el.innerHTML=`<div 
     if(k==='name')c.name=inp.value;else if(k==='text')c.text=inp.value;else if(k==='center'){c.center=inp.checked}else if(k==='vert')c.vert=inp.checked;else if(k==='spr'){c.spr=inp.value;c.f=0}
     else if(k==='color')c.color=fromHex(inp.value);else if(k==='filled'){const want=inp.checked;if((c.type[0]==='f')!==want)c.type=FILLPAIR[c.type]}
     else if(['nx','ny','dx','dy'].includes(k)){c.rep=Object.assign({nx:1,ny:1,dx:0,dy:0},c.rep);let v=+inp.value|0;if(k==='nx'||k==='ny')v=Math.max(1,Math.min(40,v));c.rep[k]=v}
-    else{let v=+inp.value|0;if(['w','h','size','cols','rows','cw','ch'].includes(k))v=Math.max(1,v);if(k==='size')v=Math.min(8,v);if(k==='r')v=Math.max(0,v);if(k==='f'){const sp=sprById(c.spr);v=Math.max(0,Math.min(sp?sp.frames.length-1:0,v))}c[k]=v}}
+    else{let v=+inp.value|0;if(['w','h','size','cols','rows','cw','ch'].includes(k))v=Math.max(1,v);if(k==='size')v=Math.min(8,v);if(k==='r')v=Math.max(0,v);if(k==='f'){const sp=sprById(c.spr),mx=sp?sp.frames.length-1:0;if(v>mx)msg(`${sp?sp.name:'This sprite'} only has frame${mx?'s 0-'+mx:' 0'}. Add frames in the sprite editor (double-click it in the Sprites list).`);v=Math.max(0,Math.min(mx,v))}c[k]=v}}
+   if(k==='f'&&inp.value!==''&&+inp.value!==it.f)inp.value=it.f;
    if(k==='color')inp.nextElementSibling.textContent=cName(it.color);
    changed(chk&&k!=='center'&&k!=='vert'?'panels':false);renderLayers()})}}
 function syncPropValues(){const it=SEL();if(!it)return;for(const inp of $('#props').querySelectorAll('input[type=number][data-k]')){const k=inp.dataset.k;const v=['nx','ny','dx','dy'].includes(k)?rep(it)[k]:it[k];if(document.activeElement!==inp)inp.value=v??0}}
