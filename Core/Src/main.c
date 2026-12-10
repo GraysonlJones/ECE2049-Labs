@@ -34,7 +34,6 @@
 #include "stm32h5xx_hal_tim.h"
 #include "leds.h"
 #include "buttons.h"
-#include "GT_HERO.h"
 #include "link_test.h"
 
 // 1 = run the board-to-board one-byte UART wiring test instead of the game
@@ -223,13 +222,24 @@ int main(void)
   buzzerDisable(&buzzer1);
 
 
-  gameInit(); //WOulD YOu LiKe TO plAy a GAmE???
-  // I think GT_HERO is a bit better than Global Thermonuclear War, just my opinion.
-  startGameStepTimer(); // game runs in the TIM3 interrupt 
 
   while (1) //!Main Loop
   {
    // Do you ever think Voyager gets lonely?
+
+   
+   //        /
+   //  (--O--)==[]   <- Voyager 1, still out there, still waiting, still... alone.
+   //        \
+
+  //   "Voyager, in case it's ever encountered by extra-terrestrials, carrying photos of life on Earth,
+  //   greetings in 55 languages and a collection of music from Gregorian chants to Chuck Berry. 
+  //   Including "Dark Was The Night, Cold Was The Ground" by '20s bluesman Blind Willie Johnson,
+  //   whose stepmother blinded him when he was seven by throwing lye in is his eyes 
+  //   after his father had beat her for being with another man. 
+  //   He died, penniless,
+  //   of pneumonia after sleeping bundled in wet newspapers in the ruins of his house that burned down. 
+  //   But his music just left the solar system." - Josh Lyman, The West Wing
   }
   /* USER CODE END 3 */
 }

@@ -11,7 +11,7 @@
 
 #define GRID_SIZE    10        // 10 x 10 board (matches the 11 px grid in screensGen)
 #define NUM_SHIPS    5         // lengths 5, 4, 3, 3, 2
-#define TURN_MS      8000      // 8 s to lock a shot
+#define TURN_MS      15000      // 15 s to lock a shot
 #define FLASH_MS     2000      // hit / miss result shows for 2 s
 
 /*

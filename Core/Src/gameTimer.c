@@ -1,7 +1,6 @@
 #include <stdbool.h>
 #include "stm32h5xx.h"
 #include "gameTimer.h"
-#include "GT_HERO.h"
 #include "Adafruit_TFTShield18_API.h"
 
 // TIM2 counts gameTicks, TIM3 runs the game. DMA/SPI/I2C (priority 0) and TIM2 (riority 1)
@@ -43,5 +42,4 @@ void TIM2_IRQHandler(void) {
 
 void TIM3_IRQHandler(void) {
     TIM3->SR = ~TIM_SR_UIF;
-    GT_HERO_Update(TFTShield18_readButtons());
 }
