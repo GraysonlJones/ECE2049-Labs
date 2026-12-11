@@ -115,7 +115,7 @@
 #define END_CARRIER_X       54
 /** x of the wreck when you lose. */
 #define END_WRECK_X         72
-/** y of "Press blue to replay". */
+/** y of "Press joystick to replay". */
 #define END_PROMPT_Y        114
 
 /** Frame of sprSink used as the sunk marker. */
@@ -526,7 +526,7 @@ static void drawEndScreen(void)
     textCentered(END_SHOTS_Y, 1, GREY, s);
     if (iWon) spriteDraw(&sprCarrier[0], END_CARRIER_X, END_SHIP_Y, false);
     else      spriteDraw(&sprSink[SINK_LAST_FRAME], END_WRECK_X, END_SHIP_Y, false);
-    textCentered(END_PROMPT_Y, 1, ST77XX_WHITE, "Press blue to replay");
+    textCentered(END_PROMPT_Y, 1, ST77XX_WHITE, "Press joystick to replay");
 }
 
 // show hit / miss at lastShotRow, lastShotCol for 2 s
@@ -558,10 +558,16 @@ static void redrawSinkGridLines(uint8_t row, uint8_t col)
     Display_drawFastVLine(CELL_X(col) - 1,         CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
     Display_drawFastVLine(CELL_X(col) + SQUARE_PX - 1, CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
 }
+static uint32_t randSeed;                          // set from gameTicks when start is pressed
 
+static uint32_t nextRandom(void)                   // simple random number, no malloc like rand()
+{
+    randSeed = randSeed * 1103515245u + 12345u;
+    return randSeed >> 16;
+}
 static void roll(void)                             // my roll for who goes first, sent to the other board
 {
-    myRoll = (int8_t)(rand() % ROLL_SIDES);
+    myRoll = (int8_t)(nextRandom() % ROLL_SIDES);
     linkSend(MSG_ROLL, (uint8_t)myRoll, 0);
 }
 
@@ -703,8 +709,8 @@ void bsInit(void)
 void bsUpdate(void)
 {
     uint8_t newPresses = buttonsUpdate();
-    bool lockPressed   = newPresses & btnBlue;     // blue button, PB12 (CN10 pin 16): lock a ship / lock a shot / replay
-    bool startPressed  = (state == START) && joystickPressed();   // joystick in: start (only read in START, it's an I2C read)
+    bool lockPressed   = joystickPressed();        // joystick also locks ship now lock a ship
+    bool startPressed  = (state == START) && lockPressed;
     bool rotatePressed = newPresses & btnYellow;   // yellow button, PC3 (CN7 pin 37): flip the ship in SETUP
 
     if (useAnimations) screenAnimTick(&bgAnim);
@@ -719,7 +725,7 @@ void bsUpdate(void)
     case START:
         if (startPressed && !iPressedStart) {
             iPressedStart = true;
-            srand(gameTicks);                      // time of the press = a different seed on each board
+            randSeed = gameTicks;                  // time of the press = a different seed on each board
             linkSend(MSG_PRESSED, 0, 0);
             screenAnimStop(&bgAnim);               // the title animation would redraw "Press the joystick"
             Display_fillRect(0, TITLE_PROMPT_Y, SCREEN_W, 8, WATER_COLOR);
