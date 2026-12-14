@@ -4,10 +4,9 @@
 #include "Adafruit_ST77xx_Macros.h"
 #include "Adafruit_ST7735_API.h"
 
-#define gray       0x4208   // forcast hit bar
+#define gray      0x4208   // hit bar when not pressed
 #define darkGray  0x18E3   // lane guide line
 #define midGray   0x8410   // HUD labels
-
 
 static const uint16_t laneColor[numLanes] = { ST77XX_GREEN, ST77XX_RED, ST77XX_YELLOW, ST77XX_BLUE };
 
@@ -18,8 +17,8 @@ static void text(int16_t x, int16_t y, uint8_t size, uint16_t color, const char 
     Display_print(s);
 }
 
-// Built-in font is 6 px wide per character at size 1. 
-// this fucntion was written by claude, as I did not want to write text multiple times
+// Built-in font is 6 px wide per character at size 1.
+// this function was written by claude, as I did not want to write text multiple times
 static void textCentered(int16_t y, uint8_t size, uint16_t color, const char *s) {
     int16_t w = (int16_t)(strlen(s) * 6 * size);
     text((screenW - w) / 2, y, size, color, s);
@@ -106,14 +105,10 @@ void screenResult(bool win, uint32_t hits, uint32_t total, uint32_t misses) {
     Display_fillScreen(ST77XX_BLACK);
     textCentered(18, 2, win ? ST77XX_GREEN : ST77XX_RED, win ? "YOU WIN" : "YOU LOSE");
     snprintf(buf, sizeof(buf), "Score: %lu / %lu", (unsigned long)hits, (unsigned long)total);
-
     textCentered(52, 1, ST77XX_WHITE, buf);
     snprintf(buf, sizeof(buf), "Accuracy: %lu%%", (unsigned long)pct);
-
     textCentered(64, 1, ST77XX_WHITE, buf);
     snprintf(buf, sizeof(buf), "Misses: %lu", (unsigned long)misses);
-
     textCentered(76, 1, midGray, buf);
     textCentered(104, 1, ST77XX_WHITE, "Push SELECT");
-
 }

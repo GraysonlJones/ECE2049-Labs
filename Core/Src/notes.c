@@ -1,18 +1,19 @@
 #include "notes.h"
 #include "buzzer.h"
+#include "leds.h"   // NUM_PADS
 
 extern Buzzer buzzer1;
-extern Note const scale[NUM_NOTES];
 
-// pitch each button beeps when pressed, as an index into scale (starts at A)
-static const uint32_t noteIndex[4] = { 1, 3, 5, 7 };  // A#, C, D, E
+// pitch each button beeps when pressed, as an index into chromaticScale (starts at A)
+static const uint32_t noteIndex[NUM_PADS] = { 1, 3, 5, 7 };  // A#, C, D, E
 
 #define bpm    161
 #define stepMs (60000 / bpm / 4)   // one sixteenth note = one '-' in the tab (93 ms)
 
 /*
   every pitch in the song, locked to one button so the same note is always the
-  same button + color. Low E is background: the buzzer plays it, the player doesn't.
+  same button + color. Low E is background: it only keeps the
+  rhythm. GT_HERO.c skips it, so it is not played on the buzzer either.
   { pad, hz, durationMs }   len = sixteenths until the next note
 */
 #define e(len)      { padNone, OCTAVE_DOWN(NOTE_E, 2), (len) * stepMs }   // E    329 Hz  tab row 2 e
@@ -22,23 +23,23 @@ static const uint32_t noteIndex[4] = { 1, 3, 5, 7 };  // A#, C, D, E
 #define d(len)      { 2,       NOTE_D,                 (len) * stepMs }   // D    587 Hz  tab row 3 d
 #define highE(len)  { 3,       NOTE_E,                 (len) * stepMs }   // E+   659 Hz  tab row 3 e
 
-// the song: 92 notes, 32 for the player 
+// the song: 92 notes, 32 for the player
 static const songNote song[] = {
-    
+
     e(2), e(2), highE(2), e(2), e(2), d(2), e(2), e(2), c(2), e(2), e(2), aS(2), e(2),
-    
+
     e(2), b(2), c(2), e(2), e(2), highE(2), e(2), e(2), d(2), e(2), e(2), c(2), e(2),
-    
+
     e(2), aS(10), e(2), e(2), highE(2), e(2), e(2), d(2), e(2),
-    
+
     e(2), c(2), e(2), e(2), aS(2), e(2), e(2), b(2), c(2), e(2), e(2), highE(2), e(2),
-    
+
     e(2), d(2), e(2), e(2), c(2), e(2), e(2), aS(10), e(2),
-    
+
     e(2), highE(2), e(2), e(2), d(2), e(2), e(2), c(2), e(2), e(2), aS(2), e(2), e(2),
-    
+
     b(2), c(2), e(2), e(2), highE(2), e(2), e(2), d(2), e(2), e(2), c(2), e(2), e(2),
-    
+
     aS(10), e(2), e(2), highE(2), e(2), e(2), d(2), e(2), e(2),
 };
 
@@ -49,14 +50,6 @@ uint32_t songLength(void)
     return songLen;
 }
 
-uint32_t songPlayableCount(void)
-{
-    uint32_t count = 0;
-    for (uint32_t i = 0; i < songLen; i++)
-        if (song[i].pad != padNone) count++;
-    return count;
-}
-
 const songNote *songNoteAt(uint32_t i)
 {
     return i < songLen ? &song[i] : NULL;
@@ -64,7 +57,12 @@ const songNote *songNoteAt(uint32_t i)
 
 void notePlay(uint8_t pad)
 {
-    buzzerSetNote(&buzzer1, scale[noteIndex[pad]], 1);
+    notePlayHz(chromaticScale[noteIndex[pad]]);
+}
+
+void notePlayHz(uint32_t hz)
+{
+    buzzerSetNote(&buzzer1, hz, 1);
     buzzerEnable(&buzzer1);
 }
 
@@ -73,11 +71,11 @@ void noteStop(void)
     buzzerDisable(&buzzer1);
 }
 
-//In the first age, in the first battle, when the shadows first lengthened, one stood. 
-// He chose the path of perpetual torment. 
-// In his ravenous hatred he found no peace. 
-// And with boiling blood he scoured the Umbral Plains seeking vengeance against the dark lords who had wronged him. 
-// And those that tasted the bite of his sword named him... 
+//In the first age, in the first battle, when the shadows first lengthened, one stood.
+// He chose the path of perpetual torment.
+// In his ravenous hatred he found no peace.
+// And with boiling blood he scoured the Umbral Plains seeking vengeance against the dark lords who had wronged him.
+// And those that tasted the bite of his sword named him...
 // The Doom Slayer...
 // ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⡿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
 // ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡾⠋⠙⡟⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿
