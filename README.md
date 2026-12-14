@@ -1,22 +1,43 @@
-The files and branches contained within this repository are Labs that were completed for the ECE 2049 (Embedded Systems) course at WPI during B term of 2026. This work was done on a [STM32 Nucleo-64 development board with STM32H533RE MCU] (https://www.st.com/en/evaluation-tools/nucleo-h533re.html) and an Adafruit screen (more info below).
+The files and branches in this repository are Labs that were completed for the ECE 2049 (Embedded Systems) course at WPI during B term of 2026. This work was done on a [STM32 Nucleo-64 development board with STM32H533RE MCU](https://www.st.com/en/evaluation-tools/nucleo-h533re.html) and an Adafruit screen (more info below).
 
 # Projects
 
-Each Game has its own branch.
+Each game has its own branch (Simon Says lives on `main`).
 
-SimonSays - Its Simon Says but on an STM32 and controlled by external buttons, theoretically the game should run forever or until you get 30 points (i cant remember).
+**Simon Says** (`main`) - It's Simon Says, but on an STM32 and controlled by external buttons. Press the joystick on the screen shield to start, wait out a 3 second countdown, then watch the pattern (LEDs, tones and the screen all play along) and repeat it back with the four buttons. Every round adds one more step. Get one wrong and it's game over (flashing LEDs and random notes), then a score screen. Make it through 32 rounds (`MAX_LEVEL` in `Core/Src/SSGame.c`) and you win. Pressing the joystick mid-game kicks you back to the welcome screen, and the score screen goes back to the welcome screen on a joystick press or after 5 seconds.
 
-GT_HERO - A really bad rhythm game that utilizes external inputs to control the game, it only plays the first 30 notes of the doom theme, so have fun ig.
+**GT Hero** (`GT-HERO` branch) - A really bad rhythm game that utilizes external inputs to control the game. It plays 32 notes of the doom theme, so have fun ig. Press the joystick on the screen shield to start, wait out a 3 second countdown, then hit the matching button as each note reaches the bar at the bottom of its lane. A press within 150 ms of the note (`hitWindowMs` in `Core/Src/GT_HERO.c`) counts as a hit. Hit at least 70% of the notes and you win. Pressing the joystick mid-game, or on the score screen, kicks you back to the welcome screen. The song itself lives in `Core/Src/notes.c`. This follows the same wiring as Simon Says.
 
-Battleship - Its Battleship, but on TWO STM32's! Two dev boards run the same program and communicate with each other over Uart to play battle ship featuring custom-ish Art work.
+**Battleship** (`Battleship` branch, you are here) - It's Battleship, but on TWO STM32s! Two dev boards run the same program and communicate with each other over UART to play Battleship featuring custom-ish artwork. Both players press the joystick to start, and the boards roll for who goes first. Place your five ships (5, 4, 3, 3 and 2 long) by aiming with the two pots, rotating with the yellow button and locking with the joystick. Then take turns: aim with the pots and press the joystick to fire before the 15 second timer (`TURN_MS` in `Core/Inc/Battleship.h`) runs out, or you lose the shot. Sink all five ships to win. The end screen shows your average time per shot, and the joystick starts a new game.
 
-Writeups and Wiring Diagrams are floating around somewhere in the ether of file management and may be added at some point.
+Writeups are floating around somewhere in the ether of file management and may be added at some point. In the meantime, the Battleship wiring is [below](#wiring) and the state diagrams are here: [Battleship](Documentation/Battleship%20State%20Diagram.png), [GT Hero](Documentation/GT_HERO%20State%20Diagram.png), and Simon Says ([v2](Documentation/ECE2049Lab1%20State%20Diagram%20v2.png), plus the original plan, [v1](Documentation/ECE2049Lab1%20State%20Diagram%20v1.png)). You can open any of them in [draw.io](https://app.diagrams.net) to edit it.
 
+## Wiring
 
+Both boards are wired the same way. The Simon Says and GT Hero wiring is in the README on those branches.
+
+| Part                | Pin on this board                  | Goes to                        |
+|---------------------|------------------------------------|--------------------------------|
+| Link TX             | PB14 (Arduino D1, CN9 pin 2)       | the other board's RX           |
+| Link RX             | PB15 (Arduino D0, CN9 pin 1)       | the other board's TX           |
+| Link ground         | GND                                | the other board's GND          |
+| X pot (column)      | PA0 (Arduino A0, CN8 pin 1)        | pot wiper, other legs to 3V3 and GND |
+| Y pot (row)         | PA1 (Arduino A1, CN8 pin 2)        | pot wiper, other legs to 3V3 and GND |
+| Yellow button       | PC3 (CN7-37)                       | GND                            |
+
+The link is USART1 at 115200 baud, 8N1. The joystick is the one on the screen shield. The other three buttons, the LEDs and the buzzer (moved to PB10 on this branch) are still set up in code, but the game doesn't use them.
+
+## Screen art
+
+The screens and sprites in `Core/Src/screensGen.c` and `Core/Inc/screensGen.h` are generated, so don't edit them by hand. Open `tools/screens/screen_editor.html` in a browser to change them. The project that matches the current art is `battleship_screensNEW.json` next to it (the other `.json` files are older or alternate versions).
+
+## Building
+
+The project is a CMake project (generated by STM32CubeMX) meant to be built with the STM32Cube extension for VS Code. `CMakePresets.json` defines `Debug` and `Release` configure/build presets that use the Ninja generator, build into `build/<preset>`, and use the `starm-clang` toolchain file (`cmake/starm-clang.cmake`). The linker script used is `STM32H533xx_FLASH.ld`.
 
 # WPI ECE 2049 Starter Code
 
-This repository contains the STM32 starter code project for use in the ECE 2049 lab assignments. The starter code integrates the [Adafruit GFX](https://github.com/adafruit/Adafruit-GFX-Library) and the [Adafruit ST7735](https://github.com/adafruit/Adafruit-ST7735-Library) libraries which have been ported specifically for the WPI ECE 2049 course. This library is not original to this course, rather it is an adaptation of the official libraries as they are written and published online. These libraries are not official releases nor are they maintained by Adafruit and/or its partners. The WPI ECE department manages the release and updates to this port. The Adafruit GFX library is distributed with the BSD license while the Adafruit ST7735 library is distributed with the MIT license, both of which allow redistribution of their code within projects given the original copyright notice is included. As such, the original BSD license for the Adafruit GFX library is included in the [LICENSE](LICENSE) file while the original MIT license for the Adafruit ST7735 library is included in the [LICENSE_MIT](LICENSE_MIT) file.
+This repository contains the STM32 starter code project for use in the ECE 2049 lab assignments. The starter code integrates the [Adafruit GFX](https://github.com/adafruit/Adafruit-GFX-Library) and the [Adafruit ST7735](https://github.com/adafruit/Adafruit-ST7735-Library) libraries which have been ported specifically for the WPI ECE 2049 course. This library is not original to this course, rather it is an adaptation of the official libraries as they are written and published online. These libraries are not official releases nor are they maintained by Adafruit and/or its partners. The WPI ECE department manages the release and updates to this port. The Adafruit GFX library is distributed with the BSD license while the Adafruit ST7735 library is distributed with the MIT license, both of which allow redistribution of their code within projects given the original copyright notice is included. As such, the original BSD license for the Adafruit GFX library is included in the [LICENSE.txt](LICENSE.txt) file while the original MIT license for the Adafruit ST7735 library is included in the [LICENSE_MIT.txt](LICENSE_MIT.txt) file.
 
 ## Getting Started
 
@@ -35,4 +56,4 @@ HAL_RNG_GenerateRandomNumber(&hrng, &randNum);
 The API reference manual for display functions can be found at this link: https://wpi-ece2049-reimagined-mqp.github.io/ECE2049-STM32-Adafruit-Graphics-Library/files.html, which is updated with every update to the graphics library repository. Two different systems, and therefore APIs, are described in this documentation. Graphics functions are described in the Adafruit_ST7735_API.h file while button and backlight functions are described in the Adafruit_TFTShield18_API.h file.
 
 
-All licensees are retained by their owners.
+All licenses are retained by their owners.

@@ -1,7 +1,9 @@
 #include "buttons.h"
 #include "gameTimer.h"
 
-static uint8_t lastState = 0;   // which buttons were down at the last sample
+// "private fields"
+static uint32_t lastSampleMs = 0;
+static uint8_t  lastState    = 0;   // which buttons were down at the last sample
 
 void ButtonsInit(void)
 {
@@ -19,13 +21,9 @@ void ButtonsInit(void)
     HAL_GPIO_Init(GPIOB, &g);
 }
 
-
-
-uint8_t buttonsUpdate(void) //returns unisgned 8bit int
+uint8_t buttonsUpdate(void)
 {
-    static uint32_t lastSampleMs = 0;   
-
-    if (gameTicks - lastSampleMs < buttonSampleMs) {
+    if (gameTicks - lastSampleMs < BUTTON_SAMPLE_MS) {
         return 0;                       // too soon, report nothing new
     }
     lastSampleMs = gameTicks;

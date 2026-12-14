@@ -1,18 +1,14 @@
 #ifndef BATTLESHIPS_H
 #define BATTLESHIPS_H
 
-#include <stdint.h>
-#include <stdbool.h>
-#include "main.h"
-
 /*
   Two-board Battleships. Both boards run the exact same code.
 */
 
-#define GRID_SIZE    10        // 10 x 10 board (matches the 11 px grid in screensGen)
-#define NUM_SHIPS    5         // lengths 5, 4, 3, 3, 2
+#define GRID_SIZE    10         // 10 x 10 board (matches the 11 px grid in screensGen)
+#define NUM_SHIPS    5          // lengths 5, 4, 3, 3, 2
 #define TURN_MS      15000      // 15 s to lock a shot
-#define FLASH_MS     2000      // hit / miss result shows for 2 s
+#define FLASH_MS     2000       // hit / miss result shows for 2 s
 
 /*
   gameState: the cases in bsUpdate()
@@ -49,7 +45,16 @@ typedef enum {
     MSG_LOST    = 'L'     // your shot sank my last ship, you win
 } msgType;
 
-void bsInit(void);      // call once after the display and timer are set up
-void bsUpdate(void);    // call over and over from the main loop
+/**
+ * @brief  Set up the UART link and the pots, then show the title screen.
+ * @note   Call once in main.c, after the display, ButtonsInit() and startGameTimer() are set up.
+ */
+void bsInit(void);
+
+/**
+ * @brief  Run one pass of the Battleship state machine.
+ * @note   Call once per main-loop pass. Reads the joystick, pots and yellow button itself.
+ */
+void bsUpdate(void);
 
 #endif /* BATTLESHIPS_H */

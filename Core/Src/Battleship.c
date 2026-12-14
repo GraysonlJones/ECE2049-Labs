@@ -117,6 +117,9 @@
 /** y of "Press joystick to replay". */
 #define END_PROMPT_Y        114
 
+/** prevCursorRow / prevCursorCol value that forces a redraw (not a real square). */
+#define NO_SQUARE           255
+
 /** Frame of sprSink used as the sunk marker. */
 #define SINK_LAST_FRAME     7
 /** How far left of the cell the 16 px sink sprite starts. */
@@ -141,8 +144,8 @@ static bool useAnimations = USE_ANIMATIONS;
 /*  Every message is 3 bytes: { type, row, col }                              */
 /* ========================================================================== */
 
-UART_HandleTypeDef huart1;                         // USART1: PB14 (D1) = TX, PB15 (D0) = RX
-static uint8_t rxBuffer[MSG_LEN];                        // the message being received on PB15 (RX)
+static UART_HandleTypeDef huart1;                  // USART1: PB14 (D1) = TX, PB15 (D0) = RX
+static uint8_t rxBuffer[MSG_LEN];                  // the message being received on PB15 (RX)
 
 // received messages wait here until bsUpdate() handles them
 static uint8_t msgQueue[MSG_QUEUE_SIZE][MSG_LEN];
@@ -168,7 +171,7 @@ static void linkInit(void)
     if (HAL_UART_Init(&huart1) != HAL_OK) Error_Handler();
 
     HAL_NVIC_EnableIRQ(USART1_IRQn);
-    HAL_UART_Receive_IT(&huart1, rxBuffer, MSG_LEN);     // interrupt when 3 bytes arrive
+    HAL_UART_Receive_IT(&huart1, rxBuffer, MSG_LEN);   // interrupt when 3 bytes arrive
 }
 
 static void linkSend(msgType type, uint8_t row, uint8_t col)
@@ -193,7 +196,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
             msgQueue[queueHead][2] = rxBuffer[2];
             queueHead = nextHead;
         }
-        HAL_UART_Receive_IT(&huart1, rxBuffer, MSG_LEN); // wait for the next one
+        HAL_UART_Receive_IT(&huart1, rxBuffer, MSG_LEN);   // wait for the next one
     }
 }
 
@@ -243,7 +246,7 @@ static bool     lastShotHit;
 static bool     lastShotSunk;                      // that hit sank a ship (plays the sink animation)
 static bool     waitingForReply;                   // I fired, waiting for hit / miss
 static bool     iWon;
-static bool     timedOut;                          //turn timed out (ran out of time)
+static bool     timedOut;                          // my last turn ran out of time
 
 // 2 s hit / miss result after every shot (both boards show it at the same time)
 static bool     showingResult;
@@ -311,7 +314,25 @@ static void readCursor(void)                       // 0-4095 -> square 0-9
     cursorRow = (uint8_t)((uint32_t)readPot(POT_Y_CHANNEL) * GRID_SIZE / ADC_FULL_SCALE);
 }
 
+// True once per joystick press (not while held). Reads the TFT shield over I2C every 20 ms.
+static bool joystickPressed(void)
+{
+    static uint32_t lastReadMs = 0;
+    static bool wasDown = false;
 
+    if (gameTicks - lastReadMs < JOYSTICK_POLL_MS) return false;
+    lastReadMs = gameTicks;
+
+    bool down = !(TFTShield18_readButtons() & TFTSHIELD_BUTTON_IN);   // active low
+    bool justPressed = down && !wasDown;
+    wasDown = down;
+    return justPressed;
+}
+
+
+/* ========================================================================== */
+/*  drawing                                                                   */
+/* ========================================================================== */
 
 static void text(int16_t x, int16_t y, uint8_t size, uint16_t color, const char *s)
 {
@@ -339,6 +360,11 @@ static const sprite_t *shipSprite(uint8_t length)
 static void drawShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
 {
     spriteDraw(shipSprite(length), CELL_X(col) + 1, CELL_Y(row) + 1, !horizontal);
+}
+
+static void drawMyShips(void)                      // every ship placed so far
+{
+    for (uint8_t i = 0; i < shipNum; i++) drawShip(shipRow[i], shipCol[i], shipLength[i], shipHoriz[i]);
 }
 
 static void drawMarker(uint8_t value, uint8_t row, uint8_t col)
@@ -378,34 +404,36 @@ static void hudNumber(int16_t y, uint8_t n)        // size 2 number under SHIPS 
 }
 
 
-// True once per joystick press (not while held). Reads the TFT shield over I2C every 20 ms.
-static bool joystickPressed(void)
-{
-    static uint32_t lastReadMs = 0;
-    static bool wasDown = false;
-
-    if (gameTicks - lastReadMs < JOYSTICK_POLL_MS) return false;
-    lastReadMs = gameTicks;
-
-    bool down = !(TFTShield18_readButtons() & TFTSHIELD_BUTTON_IN);   // active low
-    bool justPressed = down && !wasDown;
-    wasDown = down;
-    return justPressed;
-}
-
-
 /* ========================================================================== */
 /*  game logic helpers                                                        */
 /* ========================================================================== */
+
+static uint32_t randSeed;                          // set from gameTicks when start is pressed
+
+static uint32_t nextRandom(void)                   // simple random number, no malloc like rand()
+{
+    randSeed = randSeed * 1103515245u + 12345u;
+    return randSeed >> 16;
+}
+
+static void roll(void)                             // my roll for who goes first, sent to the other board
+{
+    myRoll = (int8_t)(nextRandom() % ROLL_SIDES);
+    linkSend(MSG_ROLL, (uint8_t)myRoll, 0);
+}
+
+// square i of a ship that starts at (row, col): ships go right or down
+static uint8_t shipSquareRow(uint8_t row, uint8_t i, bool horizontal) { return horizontal ? row : row + i; }
+static uint8_t shipSquareCol(uint8_t col, uint8_t i, bool horizontal) { return horizontal ? col + i : col; }
 
 // is the whole ship on the grid and not on top of another ship?
 static bool shipFits(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
 {
     for (uint8_t i = 0; i < length; i++) {
-        uint8_t squareRow = horizontal ? row     : row + i;
-        uint8_t squareCol = horizontal ? col + i : col;
-        if (squareRow >= GRID_SIZE || squareCol >= GRID_SIZE) return false;
-        if (myGrid[squareRow][squareCol] != EMPTY) return false;
+        uint8_t r = shipSquareRow(row, i, horizontal);
+        uint8_t c = shipSquareCol(col, i, horizontal);
+        if (r >= GRID_SIZE || c >= GRID_SIZE) return false;
+        if (myGrid[r][c] != EMPTY) return false;
     }
     return true;
 }
@@ -413,8 +441,8 @@ static bool shipFits(uint8_t row, uint8_t col, uint8_t length, bool horizontal)
 static void placeShip(uint8_t row, uint8_t col, uint8_t length, bool horizontal, uint8_t id)
 {
     for (uint8_t i = 0; i < length; i++) {
-        uint8_t r = horizontal ? row     : row + i;
-        uint8_t c = horizontal ? col + i : col;
+        uint8_t r = shipSquareRow(row, i, horizontal);
+        uint8_t c = shipSquareCol(col, i, horizontal);
         myGrid[r][c]     = SHIP;
         shipIdGrid[r][c] = id;
     }
@@ -444,6 +472,11 @@ static uint8_t myShipsLeft(void)
     return n;
 }
 
+
+/* ========================================================================== */
+/*  full screens and HUD                                                      */
+/* ========================================================================== */
+
 // SHIPS, HITS and TURN on the right of the board screen
 static void drawHud(bool enemyView, bool myTurn)
 {
@@ -455,8 +488,7 @@ static void drawHud(bool enemyView, bool myTurn)
     text(HUD_X, HUD_TURN_Y, 1, myTurn ? YELLOW : RED, myTurn ? "YOU" : "THEM");
 }
 
-
-static void drawShotScreen(bool myTurn)
+static void drawShotScreen(bool myTurn)            // my shots at them
 {
     screenBoard();
     for (int row = 0; row < GRID_SIZE; row++)
@@ -465,10 +497,10 @@ static void drawShotScreen(bool myTurn)
     drawHud(true, myTurn);
 }
 
-static void drawFleetScreen(void) // includes shots at player
+static void drawFleetScreen(void)                  // my ships, plus the shots fired at me
 {
     screenBoard();
-    for (uint8_t i = 0; i < shipNum; i++) drawShip(shipRow[i], shipCol[i], shipLength[i], shipHoriz[i]);
+    drawMyShips();
     for (int row = 0; row < GRID_SIZE; row++)
         for (int col = 0; col < GRID_SIZE; col++)
             if (myGrid[row][col] == HIT || myGrid[row][col] == MISS) drawMarker(myGrid[row][col], row, col);
@@ -476,6 +508,7 @@ static void drawFleetScreen(void) // includes shots at player
     if (timedOut) text(TIME_UP_X, HUD_TIMER_Y, 1, RED, "TIME UP");
 }
 
+// ships left to place + the next ship, on the right of the Place screen
 static void drawPlaceSide(void)
 {
     char s[2] = { (char)('0' + NUM_SHIPS - shipNum), 0 };
@@ -487,13 +520,12 @@ static void drawPlaceSide(void)
     if (shipNum < NUM_SHIPS) spriteDraw(shipSprite(shipLength[shipNum]), SIDE_SHIP_X, SIDE_SHIP_Y, true);
 }
 
-
 static void drawPreview(uint8_t row, uint8_t col, uint8_t length, bool horizontal, bool fits)
 {
     if (fits) drawShip(row, col, length, horizontal);
     for (uint8_t i = 0; i < length; i++) {
-        uint8_t r = horizontal ? row : row + i;
-        uint8_t c = horizontal ? col + i : col;
+        uint8_t r = shipSquareRow(row, i, horizontal);
+        uint8_t c = shipSquareCol(col, i, horizontal);
         if (r < GRID_SIZE && c < GRID_SIZE) drawCellBox(r, c, fits ? GREEN : RED);
         //green = i fits!
         //red = i dont fits :(
@@ -503,16 +535,13 @@ static void drawPreview(uint8_t row, uint8_t col, uint8_t length, bool horizonta
 static void erasePreview(uint8_t row, uint8_t col, uint8_t length, bool horizontal, bool fit)
 {
     for (uint8_t i = 0; i < length; i++) {
-        uint8_t r = horizontal ? row : row + i;
-        uint8_t c = horizontal ? col + i : col;
+        uint8_t r = shipSquareRow(row, i, horizontal);
+        uint8_t c = shipSquareCol(col, i, horizontal);
         if (r >= GRID_SIZE || c >= GRID_SIZE) continue;
-        if (fit) clearCell(r, c);                  
-        else     drawCellBox(r, c, GRID_COLOR);    
+        if (fit) clearCell(r, c);
+        else     drawCellBox(r, c, GRID_COLOR);
     }
-
-    if (!fit)
-        for (uint8_t i = 0; i < shipNum; i++) drawShip(shipRow[i],
-        shipCol[i], shipLength[i], shipHoriz[i]);
+    if (!fit) drawMyShips();                       // the red boxes may have crossed a placed ship
 }
 
 static void drawEndScreen(void)
@@ -559,18 +588,6 @@ static void redrawSinkGridLines(uint8_t row, uint8_t col)
     Display_drawFastVLine(CELL_X(col) - 1,         CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
     Display_drawFastVLine(CELL_X(col) + SQUARE_PX - 1, CELL_Y(row), SQUARE_PX - 1, GRID_COLOR);
 }
-static uint32_t randSeed;                          // set from gameTicks when start is pressed
-
-static uint32_t nextRandom(void)                   // simple random number, no malloc like rand()
-{
-    randSeed = randSeed * 1103515245u + 12345u;
-    return randSeed >> 16;
-}
-static void roll(void)                             // my roll for who goes first, sent to the other board
-{
-    myRoll = (int8_t)(nextRandom() % ROLL_SIDES);
-    linkSend(MSG_ROLL, (uint8_t)myRoll, 0);
-}
 
 
 /* ========================================================================== */
@@ -601,7 +618,7 @@ static void enterState(gameState next)
     case SETUP:
         shipNum = 0;                               // first ship is the 5 long carrier
         shipHorizontal = true;
-        prevCursorRow = prevCursorCol = 255;       // forces the first preview to be drawn
+        prevCursorRow = prevCursorCol = NO_SQUARE;       // forces the first preview to be drawn
         if (useAnimations) screenAnimStart(&bgAnim, &screenPlaceAnim, 0, 0);
         else               screenPlace();
         drawPlaceSide();
@@ -610,7 +627,7 @@ static void enterState(gameState next)
     case YOUR_TURN:
         turnStartMs = gameTicks;
         lastSecondsShown = 0;
-        prevCursorRow = prevCursorCol = 255;       // forces the cursor to be drawn
+        prevCursorRow = prevCursorCol = NO_SQUARE;       // forces the cursor to be drawn
         timedOut = false;
         drawShotScreen(true);
         break;
@@ -698,6 +715,134 @@ static void handleMessage(uint8_t type, uint8_t row, uint8_t col)
     }
 }
 
+// START: wait for both joysticks, then roll for who goes first
+static void updateStart(bool lockPressed)
+{
+    if (lockPressed && !iPressedStart) {
+        iPressedStart = true;
+        randSeed = gameTicks;                  // time of the press = a different seed on each board
+        linkSend(MSG_PRESSED, 0, 0);
+        screenAnimStop(&bgAnim);               // the title animation would redraw "Press the joystick"
+        Display_fillRect(0, TITLE_PROMPT_Y, SCREEN_W, 8, WATER_COLOR);
+        textCentered(TITLE_PROMPT_Y, 1, ST77XX_WHITE, "Waiting for player 2");
+    }
+
+    if (iPressedStart && theyPressedStart && myRoll < 0) roll();   // both pressed: roll
+
+    if (myRoll >= 0 && theirRoll >= 0) {       // both rolls are in
+        if (myRoll == theirRoll) {
+            theirRoll = -1;                    // tie: forget their roll and both roll again
+            roll();
+        } else {
+            iGoFirst = (myRoll > theirRoll);   // higher roll goes first
+            enterState(SETUP);
+        }
+    }
+}
+
+// SETUP: move the preview with the pots, rotate it, lock each ship in
+static void updateSetup(bool lockPressed, bool rotatePressed)
+{
+    readCursor();
+    if (rotatePressed) shipHorizontal = !shipHorizontal;
+
+    // ship preview, only redrawn when the cursor moves or the ship rotates
+    if (cursorRow != prevCursorRow || cursorCol != prevCursorCol || shipHorizontal != prevShipHorizontal) {
+        uint8_t length = shipLength[shipNum];
+        if (prevCursorRow != NO_SQUARE) erasePreview(prevCursorRow, prevCursorCol, length, prevShipHorizontal, prevPreviewFit);
+        prevPreviewFit = shipFits(cursorRow, cursorCol, length, shipHorizontal);
+        drawPreview(cursorRow, cursorCol, length, shipHorizontal, prevPreviewFit);
+        prevCursorRow = cursorRow;
+        prevCursorCol = cursorCol;
+        prevShipHorizontal = shipHorizontal;
+    }
+
+    if (lockPressed && shipFits(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal)) {
+        uint8_t length = shipLength[shipNum];
+        placeShip(cursorRow, cursorCol, length, shipHorizontal, shipNum + 1);
+        shipRow[shipNum]   = cursorRow;
+        shipCol[shipNum]   = cursorCol;
+        shipHoriz[shipNum] = shipHorizontal;
+        for (uint8_t i = 0; i < length; i++)      // green boxes back to grid lines, then the ship on top
+            drawCellBox(shipSquareRow(cursorRow, i, shipHorizontal), shipSquareCol(cursorCol, i, shipHorizontal), GRID_COLOR);
+        drawShip(cursorRow, cursorCol, length, shipHorizontal);
+        shipNum++;                             // next ship: 5 -> 4 -> 3 -> 3 -> 2
+        drawPlaceSide();
+        prevCursorRow = prevCursorCol = NO_SQUARE;   // draw the next preview right away
+
+        if (shipNum == NUM_SHIPS) {            // all 5 placed
+            waitingForReply = false;
+            enterState(iGoFirst ? YOUR_TURN : OPPONENT_TURN);
+        }
+    }
+}
+
+// YOUR_TURN: countdown, aim with the pots, lock a shot
+static void updateYourTurn(bool lockPressed)
+{
+    uint32_t turnMs = gameTicks - turnStartMs;
+
+    if (turnMs >= TURN_MS) {                   // out of time: lose the shot
+        totalLockMs += TURN_MS;
+        shotCount++;
+        linkSend(MSG_TIMEOUT, 0, 0);
+        waitingForReply = false;
+        timedOut = true;                       // the fleet screen shows TIME UP
+        enterState(OPPONENT_TURN);
+        return;
+    }
+
+    uint32_t secondsLeft = (TURN_MS - turnMs + 999) / 1000;
+    if (secondsLeft != lastSecondsShown) {
+        lastSecondsShown = secondsLeft;
+        char s[12];
+        snprintf(s, sizeof s, "%lus", (unsigned long)secondsLeft);
+        Display_fillRect(HUD_X, HUD_TIMER_Y, 18, 8, BG_COLOR);
+        text(HUD_X, HUD_TIMER_Y, 1, YELLOW, s);
+    }
+
+    readCursor();
+    if (cursorRow != prevCursorRow || cursorCol != prevCursorCol) {
+        if (prevCursorRow != NO_SQUARE) {
+            drawCellBox(prevCursorRow, prevCursorCol, GRID_COLOR);
+            if (shotGrid[prevCursorRow][prevCursorCol] == SUNK)   // the sink marker sits over the grid lines
+                drawMarker(SUNK, prevCursorRow, prevCursorCol);
+        }
+        drawCellBox(cursorRow, cursorCol, YELLOW);
+        prevCursorRow = cursorRow;
+        prevCursorCol = cursorCol;
+    }
+
+    if (lockPressed) {                         // any square, even one you already shot
+        totalLockMs += turnMs;
+        shotCount++;
+        lastShotRow = cursorRow;
+        lastShotCol = cursorCol;
+        linkSend(MSG_SHOT, cursorRow, cursorCol);
+        waitingForReply = true;
+        Display_fillRect(HUD_X, HUD_TIMER_Y, 18, 8, BG_COLOR);   // countdown off, the yellow box stays on the target
+        enterState(OPPONENT_TURN);
+    }
+}
+
+// OPPONENT_TURN: run the 2 s result. Shots and answers are handled in handleMessage()
+static void updateResult(void)
+{
+    if (!showingResult) return;
+
+    if (useAnimations) screenAnimTick(&resultAnim);    // explosion / splash / sink, at most one frame a call
+
+    if (gameTicks - resultStartMs >= FLASH_MS) {   // 2 s result is over
+        showingResult = false;
+        if (useAnimations) {
+            screenAnimStop(&resultAnim);
+            if (lastShotSunk) redrawSinkGridLines(lastShotRow, lastShotCol);
+        }
+        if (myTurnAfterResult) enterState(YOUR_TURN);   // I was shot at: now I shoot
+        else                   drawFleetScreen();       // I shot: now wait for theirs
+    }
+}
+
 void bsInit(void)
 {
     linkInit();
@@ -709,10 +854,8 @@ void bsInit(void)
 // runs over and over from the main loop
 void bsUpdate(void)
 {
-    uint8_t newPresses = buttonsUpdate();
-    bool lockPressed   = joystickPressed();        // joystick in: start / lock a ship / lock a shot / replay
-    bool startPressed  = (state == START) && lockPressed;
-    bool rotatePressed = newPresses & btnYellow;   // yellow button, PC3 (CN7 pin 37): flip the ship in SETUP
+    bool rotatePressed = buttonsUpdate() & btnYellow;   // yellow button, PC3 (CN7 pin 37): flip the ship in SETUP
+    bool lockPressed   = joystickPressed();             // joystick in: start / lock a ship / lock a shot / replay
 
     if (useAnimations) screenAnimTick(&bgAnim);
 
@@ -723,132 +866,10 @@ void bsUpdate(void)
     }
 
     switch (state) {
-    case START:
-        if (startPressed && !iPressedStart) {
-            iPressedStart = true;
-            randSeed = gameTicks;                  // time of the press = a different seed on each board
-            linkSend(MSG_PRESSED, 0, 0);
-            screenAnimStop(&bgAnim);               // the title animation would redraw "Press the joystick"
-            Display_fillRect(0, TITLE_PROMPT_Y, SCREEN_W, 8, WATER_COLOR);
-            textCentered(TITLE_PROMPT_Y, 1, ST77XX_WHITE, "Waiting for player 2");
-        }
-
-        if (iPressedStart && theyPressedStart && myRoll < 0) roll();   // both pressed: roll
-
-        if (myRoll >= 0 && theirRoll >= 0) {       // both rolls are in
-            if (myRoll == theirRoll) {
-                theirRoll = -1;                    // tie: forget their roll and both roll again
-                roll();
-            } else {
-                iGoFirst = (myRoll > theirRoll);   // higher roll goes first
-                enterState(SETUP);
-            }
-        }
-        break;
-
-    case SETUP:
-        readCursor();
-        if (rotatePressed) shipHorizontal = !shipHorizontal;
-
-        // ship preview, only redrawn when the cursor moves or the ship rotates
-        if (cursorRow != prevCursorRow || cursorCol != prevCursorCol || shipHorizontal != prevShipHorizontal) {
-            uint8_t length = shipLength[shipNum];
-            if (prevCursorRow != 255) erasePreview(prevCursorRow, prevCursorCol, length, prevShipHorizontal, prevPreviewFit);
-            prevPreviewFit = shipFits(cursorRow, cursorCol, length, shipHorizontal);
-            drawPreview(cursorRow, cursorCol, length, shipHorizontal, prevPreviewFit);
-            prevCursorRow = cursorRow;
-            prevCursorCol = cursorCol;
-            prevShipHorizontal = shipHorizontal;
-        }
-
-        if (lockPressed && shipFits(cursorRow, cursorCol, shipLength[shipNum], shipHorizontal)) {
-            uint8_t length = shipLength[shipNum];
-            placeShip(cursorRow, cursorCol, length, shipHorizontal, shipNum + 1);
-            shipRow[shipNum]   = cursorRow;
-            shipCol[shipNum]   = cursorCol;
-            shipHoriz[shipNum] = shipHorizontal;
-            for (uint8_t i = 0; i < length; i++)      // green boxes back to grid lines, then the ship on top
-                drawCellBox(shipHorizontal ? cursorRow : cursorRow + i, shipHorizontal ? cursorCol + i : cursorCol, GRID_COLOR);
-            drawShip(cursorRow, cursorCol, length, shipHorizontal);
-            shipNum++;                             // next ship: 5 -> 4 -> 3 -> 3 -> 2
-            drawPlaceSide();
-            prevCursorRow = prevCursorCol = 255;   // draw the next preview right away
-
-            if (shipNum == NUM_SHIPS) {            // all 5 placed
-                waitingForReply = false;
-                enterState(iGoFirst ? YOUR_TURN : OPPONENT_TURN);
-            }
-        }
-        break;
-
-    case YOUR_TURN:
-    {
-        uint32_t turnMs = gameTicks - turnStartMs;
-
-        if (turnMs >= TURN_MS) {                   // out of time: lose the shot
-            totalLockMs += TURN_MS;
-            shotCount++;
-            linkSend(MSG_TIMEOUT, 0, 0);
-            waitingForReply = false;
-            timedOut = true;                       // the fleet screen shows TIME UP
-            enterState(OPPONENT_TURN);
-            break;
-        }
-
-        uint32_t secondsLeft = (TURN_MS - turnMs + 999) / 1000;
-        if (secondsLeft != lastSecondsShown) {
-            lastSecondsShown = secondsLeft;
-            char s[4];
-            snprintf(s, sizeof s, "%lus", (unsigned long)secondsLeft);
-            Display_fillRect(HUD_X, HUD_TIMER_Y, 18, 8, BG_COLOR);
-            text(HUD_X, HUD_TIMER_Y, 1, YELLOW, s);
-        }
-
-        readCursor();
-        if (cursorRow != prevCursorRow || cursorCol != prevCursorCol) {
-            if (prevCursorRow != 255) {
-                drawCellBox(prevCursorRow, prevCursorCol, GRID_COLOR);
-                if (shotGrid[prevCursorRow][prevCursorCol] == SUNK)   // the sink marker sits over the grid lines
-                    drawMarker(SUNK, prevCursorRow, prevCursorCol);
-            }
-            drawCellBox(cursorRow, cursorCol, YELLOW);
-            prevCursorRow = cursorRow;
-            prevCursorCol = cursorCol;
-        }
-
-        if (lockPressed) {                         // any square, even one you already shot
-            totalLockMs += turnMs;
-            shotCount++;
-            lastShotRow = cursorRow;
-            lastShotCol = cursorCol;
-            linkSend(MSG_SHOT, cursorRow, cursorCol);
-            waitingForReply = true;
-            Display_fillRect(HUD_X, HUD_TIMER_Y, 18, 8, BG_COLOR);   // countdown off, the yellow box stays on the target
-            enterState(OPPONENT_TURN);
-        }
-        break;
-    }
-
-    case OPPONENT_TURN:                            // shots and answers are handled in handleMessage()
-        if (!showingResult) break;
-
-        if (useAnimations) {
-            screenAnimTick(&resultAnim);           // explosion / splash / sink, at most one frame a call
-        }
-
-        if (gameTicks - resultStartMs >= FLASH_MS) {   // 2 s result is over
-            showingResult = false;
-            if (useAnimations) {
-                screenAnimStop(&resultAnim);
-                if (lastShotSunk) redrawSinkGridLines(lastShotRow, lastShotCol);
-            }
-            if (myTurnAfterResult) enterState(YOUR_TURN);   // I was shot at: now I shoot
-            else                   drawFleetScreen();       // I shot: now wait for theirs
-        }
-        break;
-
-    case END_GAME:
-        if (lockPressed) enterState(START);
-        break;
+    case START:         updateStart(lockPressed);                break;
+    case SETUP:         updateSetup(lockPressed, rotatePressed); break;
+    case YOUR_TURN:     updateYourTurn(lockPressed);             break;
+    case OPPONENT_TURN: updateResult();                          break;
+    case END_GAME:      if (lockPressed) enterState(START);      break;
     }
 }
