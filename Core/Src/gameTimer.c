@@ -3,11 +3,9 @@
 #include "gameTimer.h"
 #include "Adafruit_TFTShield18_API.h"
 
-// TIM2 counts gameTicks, TIM3 runs the game. DMA/SPI/I2C (priority 0) and TIM2 (riority 1)
-// can interrupt TIM3 (priority 6), so transfers finish and no ticks are lost.
+// TIM2 counts gameTicks (1 per ms). The game itself runs in the main loop.
 
 #define tickPriority 1
-#define stepPriority 6
 
 volatile uint32_t gameTicks = 0;      // ms since timer start
 
@@ -23,23 +21,7 @@ void startGameTimer(void) {
     TIM2->CR1  = TIM_CR1_CEN;              //  send it
 }
 
-void startGameStepTimer(void) {
-    RCC->APB1LENR |= RCC_APB1LENR_TIM3EN;  //  same as TIM2
-    TIM3->PSC  = 31;
-    TIM3->ARR  = 999;
-    TIM3->EGR  = TIM_EGR_UG;
-    TIM3->SR   = ~TIM_SR_UIF;
-    TIM3->DIER = TIM_DIER_UIE;
-    NVIC_SetPriority(TIM3_IRQn, stepPriority);
-    NVIC_EnableIRQ(TIM3_IRQn);
-    TIM3->CR1  = TIM_CR1_CEN;
-}
-
 void TIM2_IRQHandler(void) {               
     TIM2->SR = ~TIM_SR_UIF;                
     gameTicks++;                           
-}
-
-void TIM3_IRQHandler(void) {
-    TIM3->SR = ~TIM_SR_UIF;
 }

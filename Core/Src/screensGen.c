@@ -802,7 +802,7 @@ bool screenAnimTick(screenAnim_t *a) {
     uint8_t next = (uint8_t)(a->cur + 1);
     if (next >= a->def->count) {
         if (!a->def->loop) { a->running = false; return false; }   // last frame stays on screen
-        a->def->frame(a->def->count, a->ox, a->oy);                // draws the way back to frame 0
+        a->def->frame(a->def->count, a->ox, a->oy);  // draws the way back to frame 0
         next = 0;
     } else {
         a->def->frame(next, a->ox, a->oy);

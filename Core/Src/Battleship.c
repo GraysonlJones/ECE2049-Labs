@@ -1,6 +1,5 @@
 #include "Battleship.h"
 #include "screensGen.h"
-#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include "gameTimer.h"
@@ -280,6 +279,8 @@ static void potsInit(void)
     ADC1->CR &= ~ADC_CR_DEEPPWD;
     ADC1->CR |= ADC_CR_ADVREGEN;
     for (volatile uint32_t i = 0; i < ADC_REGULATOR_WAIT; i++) {}
+
+    ADC1->OR |= ADC_OR_OP0;                        // connect channel 0 to PA0 (off by default)
 
     // calibrate (single ended)
     ADC1->CR &= ~ADC_CR_ADCALDIF;
@@ -709,7 +710,7 @@ void bsInit(void)
 void bsUpdate(void)
 {
     uint8_t newPresses = buttonsUpdate();
-    bool lockPressed   = joystickPressed();        // joystick also locks ship now lock a ship
+    bool lockPressed   = joystickPressed();        // joystick in: start / lock a ship / lock a shot / replay
     bool startPressed  = (state == START) && lockPressed;
     bool rotatePressed = newPresses & btnYellow;   // yellow button, PC3 (CN7 pin 37): flip the ship in SETUP
 

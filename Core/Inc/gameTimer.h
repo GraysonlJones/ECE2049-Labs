@@ -10,6 +10,4 @@ extern volatile uint32_t gameTicks;
 
 void startGameTimer(void);
 
-void startGameStepTimer(void);
-
 #endif /* GAMETIMER_H */

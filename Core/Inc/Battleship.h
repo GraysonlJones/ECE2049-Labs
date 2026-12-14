@@ -20,7 +20,7 @@
   START          - both players press the joystick, then each board rolls 0-3.
                    Higher roll goes first, a tie rolls again.
   SETUP          - place your 5 ships with the pots, lock each one
-  YOUR_TURN      - aim with the pots, lock a shot before the 8 s runs out
+  YOUR_TURN      - aim with the pots, lock a shot before TURN_MS runs out
   OPPONENT_TURN  - see if your shot hit (2 s flash), then wait for their shot.
                    When it comes: check your grid, answer, and check if you
                    have any ships left
