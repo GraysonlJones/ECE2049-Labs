@@ -22,20 +22,16 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include "dwt_module.h" // before the Adafruit APIs, which need stdbool
 #include "Adafruit_ST7735_Macros.h"
 #include "Adafruit_ST77xx_Macros.h"
 #include "Adafruit_TFTShield18_Macros.h"
-#include "dwt_module.h"
 #include "Adafruit_TFTShield18_API.h"
 #include "Adafruit_ST7735_API.h"
-#include "stm32h5xx_hal.h"
-
 #include "buzzer.h"
-#include "stm32h5xx_hal_tim.h"
 #include "leds.h"
+#include "buttons.h"
 #include "SSGame.h"
-
-
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -75,8 +71,6 @@ Buzzer buzzer1 = {
   TIM_CHANNEL_1,
   false
 };
-
-extern Note const chromaticScale[NUM_NOTES];
 
 /* USER CODE END PV */
 
@@ -140,8 +134,8 @@ int main(void)
   MX_TIM1_Init();
   /* USER CODE BEGIN 2 */
 
-  ledsInit(); // "Initiated!" - KJ 
- 
+  ledsInit(); // "Initiated!" - KJ
+  ButtonsInit();
 
   /* USER CODE END 2 */
 
@@ -204,24 +198,19 @@ int main(void)
   Display_setCursor(Display_width() / 2 - 58, Display_height() / 2 - 5);
   Display_print("Welcome to ECE 2049!");
 
-  int32_t currNoteNum = 0;
-  int32_t currOctave = 1;
-
-  buzzerSetNote(&buzzer1, chromaticScale[currNoteNum], currOctave);
+  buzzerSetNote(&buzzer1, chromaticScale[0], 1);
   buzzerDisable(&buzzer1);
-
 
   gameInit(); //WOulD YOu LiKe TO plAy a GAmE???
   // I think Simon Says is a bit better than Global Thermonuclear War, just my opinion.
 
-
-  uint32_t lastButtonState = TFTSHIELD_BUTTON_ALL;
-
   while (1) //!Main Loop
   {
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
     uint32_t buttons = TFTShield18_readButtons(); //Adafruit screen buttons
     SSUpdate(buttons); //keep it current
-    lastButtonState = buttons;
   }
   /* USER CODE END 3 */
 }

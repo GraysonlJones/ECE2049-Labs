@@ -9,10 +9,10 @@
 #ifndef DWT_MODULE_H
 #define DWT_MODULE_H
 
-#include "stdint.h"
+#include <stdint.h>
+#include <stdbool.h>
 #include "stm32h5xx_nucleo.h"
 #include "stm32h5xx_hal.h"
-#include "stdbool.h"
 
 #ifdef __cplusplus
 extern "C" {
